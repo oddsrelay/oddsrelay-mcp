@@ -1,0 +1,27 @@
+{
+  "name": "oddsrelay",
+  "displayName": "OddsRelay",
+  "version": "0.2.0",
+  "description": "Teaches Claude to read bookmaker odds from the OddsRelay API: each bookmaker's own prices for the UK & Ireland and every other region OddsRelay serves, the UK & Ireland matched boards and historical odds, pricing each call before it spends tokens.",
+  "author": {
+    "name": "OddsRelay",
+    "email": "hello@oddsrelay.io",
+    "url": "https://oddsrelay.io"
+  },
+  "homepage": "https://oddsrelay.io",
+  "repository": "https://github.com/oddsrelay/oddsrelay-mcp",
+  "license": "MIT",
+  "keywords": [
+    "odds",
+    "odds-api",
+    "sports-odds",
+    "bookmakers",
+    "historical-odds",
+    "mcp"
+  ],
+  "icon": "./logo.png",
+  "documentationUrl": "https://oddsrelay.io/docs",
+  "supportUrl": "https://oddsrelay.io/contact",
+  "privacyPolicyUrl": "https://oddsrelay.io/privacy",
+  "termsOfServiceUrl": "https://oddsrelay.io/terms"
+}

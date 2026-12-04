@@ -7,6 +7,9 @@
   storage). `.claude-plugin/marketplace.json` lets Claude Code install it from this repository:
   `/plugin install oddsrelay --marketplace oddsrelay/oddsrelay-mcp`. The README says what the plugin runs and where
   it sends your key.
+- `plugin/`: the same plugin without the server, for Anthropic's plugin directory, which takes a plugin that
+  starts a server on your computer only from a verified organisation: the Agent Skill, a README, the logo and its
+  own `plugin.json`. A test keeps its skill the same as `skills/oddsrelay/SKILL.md`.
 
 ## 0.2.0 (2026-11-18)
 

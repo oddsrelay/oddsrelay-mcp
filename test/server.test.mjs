@@ -448,3 +448,13 @@ test("the Claude Code plugin starts this version from npm and asks for the key a
   const market = read("../.claude-plugin/marketplace.json");
   assert.deepEqual(market.plugins.map((p) => [p.name, p.source]), [[plugin.name, "./"]]);
 });
+
+test("the directory plugin in plugin/ is the skill alone, the same skill as the server's, at this version", () => {
+  const pkg = read("../package.json");
+  const plugin = read("../plugin/.claude-plugin/plugin.json");
+  assert.equal(plugin.version, pkg.version);
+  assert.equal(plugin.mcpServers, undefined);
+  assert.equal(plugin.userConfig, undefined);
+  const skill = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  assert.equal(skill("../plugin/skills/oddsrelay/SKILL.md"), skill("../skills/oddsrelay/SKILL.md"));
+});
