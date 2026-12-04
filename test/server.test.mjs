@@ -435,3 +435,16 @@ test("every devDependency is kept out of the bundle by .mcpbignore", () => {
     assert.ok(ignored.includes(`node_modules/${dep}`) || ignored.includes(`node_modules/${scope}`), dep);
   }
 });
+
+test("the Claude Code plugin starts this version from npm and asks for the key as a sensitive setting", () => {
+  const pkg = read("../package.json");
+  const plugin = read("../.claude-plugin/plugin.json");
+  assert.equal(plugin.version, pkg.version);
+  assert.deepEqual(plugin.mcpServers, {
+    oddsrelay: { command: "npx", args: ["-y", `${pkg.name}@${pkg.version}`], env: { ODDSRELAY_KEY: "${user_config.api_key}" } },
+  });
+  assert.equal(plugin.userConfig.api_key.sensitive, true);
+  assert.equal(plugin.userConfig.api_key.required, true);
+  const market = read("../.claude-plugin/marketplace.json");
+  assert.deepEqual(market.plugins.map((p) => [p.name, p.source]), [[plugin.name, "./"]]);
+});

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A Claude Code plugin: `.claude-plugin/plugin.json` adds this server, started with `npx -y oddsrelay-mcp@0.2.0`, and
+  the Agent Skill, and asks for your API key when you enable it (marked sensitive, so Claude Code keeps it in secure
+  storage). `.claude-plugin/marketplace.json` lets Claude Code install it from this repository:
+  `/plugin install oddsrelay --marketplace oddsrelay/oddsrelay-mcp`. The README says what the plugin runs and where
+  it sends your key.
+
 ## 0.2.0 (2026-11-18)
 
 Three new tools, so an assistant can read every region OddsRelay serves, and the Agent Skill and README brought up to

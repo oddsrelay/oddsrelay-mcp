@@ -20,8 +20,24 @@ other people runs on Enterprise; a business can try the data on Free first.
 
 ## Set up
 
-You need an OddsRelay API key (Get a key, above). The server reads the key from `ODDSRELAY_KEY`. The bundle and the Gemini CLI extension set it for you; the other routes set it in your MCP client's config and need
-Node 18 or later.
+You need an OddsRelay API key (Get a key, above). The server reads the key from `ODDSRELAY_KEY`. The Claude Code
+plugin, the bundle and the Gemini CLI extension set it for you; the other routes set it in your MCP client's config.
+Every route but the bundle needs Node 18 or later.
+
+### Claude Code (plugin)
+
+```
+/plugin install oddsrelay --marketplace oddsrelay/oddsrelay-mcp
+```
+
+On older Claude Code, add the marketplace first with `/plugin marketplace add oddsrelay/oddsrelay-mcp`, then run
+`/plugin install oddsrelay@oddsrelay`.
+
+The plugin adds the server and the Agent Skill below. When you enable it, Claude Code asks for one setting, your API
+key. The setting is marked sensitive, so Claude Code masks it and keeps it in your system's secure storage, not in a
+settings file, and passes it to the server as `ODDSRELAY_KEY`. What the plugin runs: `npx -y oddsrelay-mcp@0.2.0`,
+which downloads this server from npm and starts it on your machine. The server sends your key and your requests only to
+`https://api.oddsrelay.io`. The plugin has no hooks and runs nothing else.
 
 ### Claude Desktop (one-click bundle)
 
@@ -30,7 +46,7 @@ and double-click it to install it in Claude Desktop, which asks for one setting:
 sensitive, so Claude Desktop masks it, and it passes the key to the server as `ODDSRELAY_KEY`. The bundle carries
 everything the server needs and runs on the Node built into Claude Desktop, so you need no Node of your own.
 
-### Claude Code
+### Claude Code (server only)
 
 ```sh
 claude mcp add --transport stdio oddsrelay --env ODDSRELAY_KEY=your_key_here -- npx -y oddsrelay-mcp
@@ -94,7 +110,8 @@ That calls `history`.
 
 [`skills/oddsrelay/SKILL.md`](skills/oddsrelay/SKILL.md) is an Agent Skill for assistants that load skills (Claude
 Code, Claude.ai and other skill-aware clients): when to reach for OddsRelay, how to quote a call before it spends
-tokens, and how to read the boards. It works with this server or with plain HTTPS.
+tokens, and how to read the boards. It works with this server or with plain HTTPS. The Claude Code plugin and the
+Gemini CLI extension load it for you.
 
 ## Tools
 

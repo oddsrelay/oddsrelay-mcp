@@ -1,0 +1,48 @@
+{
+  "name": "oddsrelay",
+  "displayName": "OddsRelay",
+  "version": "0.2.0",
+  "description": "Read bookmaker odds from the OddsRelay API: each bookmaker's own prices for the UK & Ireland and every other region OddsRelay serves, the UK & Ireland matched boards and historical odds. Read-only, and every call that spends tokens is priced first and capped.",
+  "author": {
+    "name": "OddsRelay",
+    "email": "hello@oddsrelay.io",
+    "url": "https://oddsrelay.io"
+  },
+  "homepage": "https://oddsrelay.io",
+  "repository": "https://github.com/oddsrelay/oddsrelay-mcp",
+  "license": "MIT",
+  "keywords": [
+    "odds",
+    "odds-api",
+    "sports-odds",
+    "bookmakers",
+    "historical-odds",
+    "mcp"
+  ],
+  "icon": "./logo.png",
+  "documentationUrl": "https://oddsrelay.io/docs",
+  "supportUrl": "https://oddsrelay.io/contact",
+  "privacyPolicyUrl": "https://oddsrelay.io/privacy",
+  "termsOfServiceUrl": "https://oddsrelay.io/terms",
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "OddsRelay API key",
+      "description": "Your OddsRelay API key, from your dashboard at app.oddsrelay.io",
+      "required": true,
+      "sensitive": true
+    }
+  },
+  "mcpServers": {
+    "oddsrelay": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "oddsrelay-mcp@0.2.0"
+      ],
+      "env": {
+        "ODDSRELAY_KEY": "${user_config.api_key}"
+      }
+    }
+  }
+}
