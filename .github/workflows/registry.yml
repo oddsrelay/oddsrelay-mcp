@@ -1,0 +1,23 @@
+# Puts server.json on the open MCP registry (registry.modelcontextprotocol.io). Run it by hand after a release: Actions,
+# registry, Run workflow. The registry looks the version up on npm, so npm must show it first. The run signs in as this
+# repository (OIDC): no token is stored anywhere.
+name: registry
+
+on: workflow_dispatch
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: mcp-publisher v1.8.28, checked against its hash
+        run: |
+          curl -fsSL -o publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.28/mcp-publisher_linux_amd64.tar.gz
+          echo "8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943  publisher.tar.gz" | sha256sum --check
+          tar -xzf publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
