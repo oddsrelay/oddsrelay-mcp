@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The plugin files for Cursor, Kiro and Antigravity start the newest server, `oddsrelay-mcp@latest`. With a version named,
+  the server did not start where an editor runs it in the plugin's own folder.
+
 ## 0.3.0 (2026-12-25)
 
 Past prices cost far less, a long reply can be read on at no cost, and this repository installs in more code editors.

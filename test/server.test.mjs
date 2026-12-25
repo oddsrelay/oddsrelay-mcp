@@ -1124,7 +1124,11 @@ test("the directory plugin in plugin/ is the skill alone, the same skill as the 
   assert.equal(skill("../plugin/skills/oddsrelay/SKILL.md"), skill("../skills/oddsrelay/SKILL.md"));
 });
 
-test("the open plugin files and Cursor's start this version from npm and take the key by name only", () => {
+// These editors may run the command in their copy of this repository. If it names this version, or none, npx mistakes that
+// folder for the package and starts nothing. "latest" always comes from npm.
+const FROM_NPM = ["-y", "oddsrelay-mcp@latest"];
+
+test("the open plugin files and Cursor's start the server from npm and take the key by name only", () => {
   const pkg = read("../package.json");
   const open = read("../plugin.json");
   const cursor = read("../.cursor-plugin/plugin.json");
@@ -1132,14 +1136,14 @@ test("the open plugin files and Cursor's start this version from npm and take th
   assert.deepEqual([open.version, cursor.version], [pkg.version, pkg.version]);
   assert.equal(open.$schema.replace("/plugin.", "/mcp."), mcp.$schema, "both files name the same version of the format");
   assert.deepEqual(mcp.mcpServers, {
-    oddsrelay: { type: "stdio", command: "npx", args: ["-y", `${pkg.name}@${pkg.version}`], env: { ODDSRELAY_KEY: "${ODDSRELAY_KEY}" } },
+    oddsrelay: { type: "stdio", command: "npx", args: FROM_NPM, env: { ODDSRELAY_KEY: "${ODDSRELAY_KEY}" } },
   });
   // Cursor fills ${NAME} only when the manifest declares it.
   assert.deepEqual([Object.keys(cursor.variables.properties), cursor.variables.required], [["ODDSRELAY_KEY"], ["ODDSRELAY_KEY"]]);
   assert.ok(existsSync(new URL(`../${cursor.logo}`, import.meta.url)));
 });
 
-test("Antigravity's plugin files start this version from npm, ask for the key and hold what its marketplace wants", () => {
+test("Antigravity's plugin files start the server from npm, ask for the key and hold what its marketplace wants", () => {
   const pkg = read("../package.json");
   const plugin = read("../.antigravity-plugin/plugin.json");
   assert.equal(plugin.version, pkg.version);
@@ -1151,7 +1155,7 @@ test("Antigravity's plugin files start this version from npm, ask for the key an
   assert.ok(existsSync(new URL(`../${plugin.logo}`, import.meta.url)));
   const { oddsrelay, ...others } = read("../mcp_config.json").mcpServers;
   assert.deepEqual(others, {});
-  assert.deepEqual([oddsrelay.command, oddsrelay.args], ["npx", ["-y", `${pkg.name}@${pkg.version}`]]);
+  assert.deepEqual([oddsrelay.command, oddsrelay.args], ["npx", FROM_NPM]);
   assert.deepEqual(oddsrelay.env, { ODDSRELAY_KEY: "${ODDSRELAY_KEY}" });
   // It fills ${NAME} only when the server declares it.
   assert.deepEqual(oddsrelay.variables.map((v) => v.name), ["ODDSRELAY_KEY"]);

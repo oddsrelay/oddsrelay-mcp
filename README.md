@@ -113,8 +113,9 @@ agy plugin install https://github.com/oddsrelay/oddsrelay-mcp
 ```
 
 The plugin adds the server and both Agent Skills. It stays off until it has your key: open `/plugin` in the command line
-tool, or Plugins, Installed in the app, turn it on and paste the key when it asks. It runs `npx -y oddsrelay-mcp@0.3.0`,
-which calls only `https://api.oddsrelay.io`. It has no hooks and runs nothing else.
+tool, or Plugins, Installed in the app, turn it on and paste the key when it asks. It runs `npx -y oddsrelay-mcp@latest`,
+which takes the newest server from npm and starts it. The server calls only `https://api.oddsrelay.io`. The plugin has no
+hooks and runs nothing else.
 
 ### Other editors
 

@@ -2,7 +2,7 @@
   "mcpServers": {
     "oddsrelay": {
       "command": "npx",
-      "args": ["-y", "oddsrelay-mcp@0.3.0"],
+      "args": ["-y", "oddsrelay-mcp@latest"],
       "env": { "ODDSRELAY_KEY": "${ODDSRELAY_KEY}" },
       "variables": [
         {
