@@ -3,7 +3,7 @@
   "name": "oddsrelay",
   "displayName": "OddsRelay",
   "version": "0.3.0",
-  "description": "Bookmaker and exchange odds while you build: look up real prices, keys and token costs from the OddsRelay odds API, and write code on it.",
+  "description": "Sports betting odds from bookmakers and exchanges while you build: look up real prices, keys and token costs from the OddsRelay odds API, and write code on it.",
   "logo": "assets/logo-padded.png",
   "suggestedPrompts": [
     "Which sports and bookmakers can my OddsRelay key read, and how many tokens do I have left?",
@@ -22,6 +22,7 @@
     "odds-api",
     "sports-odds",
     "betting-odds",
+    "sports-betting",
     "bookmakers",
     "oddsmatcher",
     "historical-odds",

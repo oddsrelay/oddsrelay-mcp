@@ -3,7 +3,7 @@
   "name": "oddsrelay",
   "display_name": "OddsRelay",
   "version": "0.3.0",
-  "description": "Sports betting odds from bookmakers and exchanges: pre-match, in-play and historical. Read-only.",
+  "description": "Sports betting odds API: bookmakers and exchanges, pre-match, in-play and historical. Read-only.",
   "long_description": "Gives your assistant read access to OddsRelay: each bookmaker's own prices (the raw board) and historical odds in every region OddsRelay serves, the UK & Ireland matched boards, the prices for one event, and the sport, event, bookmaker, region and coverage lists behind them. It writes nothing. The tools that spend tokens ask the API for a price first and refuse any call priced above `max_tokens`, a cap on each call. The assistant is told to ask you before raising it.",
   "author": {
     "name": "OddsRelay",
@@ -55,7 +55,7 @@
     },
     { "name": "usage", "description": "Shows this key's plan, token balance, reset time, scope and regions. Costs no tokens." }
   ],
-  "keywords": ["odds", "odds-api", "sports-odds", "bookmakers", "oddsrelay"],
+  "keywords": ["odds", "odds-api", "sports-odds", "sports-betting", "betting-odds", "bookmakers", "oddsrelay"],
   "license": "MIT",
   "privacy_policies": ["https://oddsrelay.io/privacy"],
   "compatibility": {

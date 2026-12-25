@@ -1,7 +1,7 @@
 {
   "name": "oddsrelay",
   "version": "0.3.0",
-  "description": "Bookmaker and exchange odds while you build: look up real prices, keys and token costs from the OddsRelay odds API, and teach your agent to write code on it. Read-only. Needs an OddsRelay API key; every call that spends tokens is priced first and capped.",
+  "description": "Sports betting odds from bookmakers and exchanges while you build: look up real prices, keys and token costs from the OddsRelay odds API, and teach your agent to write code on it. Read-only. Needs an OddsRelay API key; every call that spends tokens is priced first and capped.",
   "author": {
     "name": "OddsRelay",
     "email": "hello@oddsrelay.io"
@@ -9,7 +9,7 @@
   "homepage": "https://oddsrelay.io/docs",
   "repository": "https://github.com/oddsrelay/oddsrelay-mcp",
   "license": "MIT",
-  "keywords": ["odds", "odds-api", "sports-odds", "bookmakers", "oddsmatcher", "historical-odds", "mcp"],
+  "keywords": ["odds", "odds-api", "sports-odds", "sports-betting", "betting-odds", "bookmakers", "oddsmatcher", "historical-odds", "mcp"],
   "logo": "logo.png",
   "variables": {
     "type": "object",

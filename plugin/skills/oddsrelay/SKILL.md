@@ -1,6 +1,6 @@
 ---
 name: oddsrelay
-description: Read bookmaker odds from the OddsRelay API (raw prices per bookmaker for the UK & Ireland and 20 more regions, in-play included, UK and Irish matched boards that line up each bookmaker's back price with the exchange lay price and its liquidity, and historical odds). Use when the user asks for odds, prices, a bookmaker's margin, an each-way, extra-place, BOG, 2Up or dutching board, historical odds, an event's price history, a day's closing prices, which bookmakers carry a sport, or how many API tokens a call would cost. Needs an OddsRelay API key in ODDSRELAY_KEY.
+description: Read sports betting odds from bookmakers and exchanges through the OddsRelay API (raw prices per bookmaker for the UK & Ireland and 20 more regions, in-play included, UK and Irish matched boards that line up each bookmaker's back price with the exchange lay price and its liquidity, and historical odds). Use when the user asks for odds, prices, a bookmaker's margin, an each-way, extra-place, BOG, 2Up or dutching board, historical odds, an event's price history, a day's closing prices, which bookmakers carry a sport, or how many API tokens a call would cost. Needs an OddsRelay API key in ODDSRELAY_KEY.
 ---
 
 # OddsRelay odds data
@@ -70,12 +70,13 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   No starting prices. History is released a UTC day at a time, the night after the day, so today's prices come from
   the live routes.
 - History's `sports` goes by each event's `sport_key`, and one league's games sit under several, beside other leagues'.
-  List the league's games first, free, with `GET /v2/events/state?sports=<its competition key>&states=started`,
-  `commenceTimeFrom` and `commenceTimeTo` (at most 7 days apart, from 15 November 2026), and take those whose
-  `competition_key` is that key: the list holds others too. Ask for every `sport_key` they have in one call and keep the
-  events whose `id` is one of theirs, or one of their `previous_ids`. For a snapshot, or a day before 15 November 2026,
-  list the eight weeks after it, with `states=scheduled,started,gone,merged`. The MCP server's `history` does all this by
-  itself.
+  List the day's games first, free, with `/v2/events/state?sports=<competition_key>&states=started,merged`,
+  `commenceTimeFrom` and `commenceTimeTo` (at most 7 days apart, from 15 November 2026). The list holds other leagues'
+  games too: take those whose `competition_key` is the league's, and look whether it has a second one, as the NBA had
+  outside the UK & Ireland in December 2026. Ask for every `sport_key` they have in one call and keep the events whose
+  `id` is one of theirs, or one of their `previous_ids`. For a snapshot, or a day before 15 November 2026, list week by
+  week from the week before it to today, eight weeks on at most, with `states=scheduled,started,gone,merged`, then once
+  with `states=scheduled` and no times for the games still to come. The MCP server's `history` does all this by itself.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,

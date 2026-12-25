@@ -1,6 +1,6 @@
 {
   "name": "oddsrelay",
-  "description": "OddsRelay's plugin for Claude Code: read bookmaker odds from the OddsRelay API.",
+  "description": "OddsRelay's plugin for Claude Code: sports betting odds from bookmakers and exchanges.",
   "owner": {
     "name": "OddsRelay",
     "email": "hello@oddsrelay.io"
@@ -9,7 +9,7 @@
     {
       "name": "oddsrelay",
       "source": "./",
-      "description": "Read bookmaker odds from the OddsRelay API in Claude Code: the MCP server and two Agent Skills."
+      "description": "Read sports betting odds from the OddsRelay API in Claude Code: the MCP server and two Agent Skills."
     }
   ]
 }

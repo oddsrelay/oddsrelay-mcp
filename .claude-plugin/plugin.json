@@ -2,7 +2,7 @@
   "name": "oddsrelay",
   "displayName": "OddsRelay",
   "version": "0.3.0",
-  "description": "Read bookmaker odds from the OddsRelay API: each bookmaker's own prices for the UK & Ireland and every other region OddsRelay serves, the UK & Ireland matched boards and historical odds. Read-only, and every call that spends tokens is priced first and capped.",
+  "description": "Read sports betting odds from the OddsRelay API: each bookmaker's own prices for the UK & Ireland and every other region OddsRelay serves, the UK & Ireland matched boards and historical odds. Read-only, and every call that spends tokens is priced first and capped.",
   "author": {
     "name": "OddsRelay",
     "email": "hello@oddsrelay.io",
@@ -15,6 +15,8 @@
     "odds",
     "odds-api",
     "sports-odds",
+    "sports-betting",
+    "betting-odds",
     "bookmakers",
     "historical-odds",
     "mcp"

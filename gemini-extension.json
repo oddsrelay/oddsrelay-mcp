@@ -1,7 +1,7 @@
 {
   "name": "oddsrelay",
   "version": "0.3.0",
-  "description": "Sports betting odds from bookmakers and exchanges: pre-match, in-play and historical. Read-only.",
+  "description": "Sports betting odds API: bookmakers and exchanges, pre-match, in-play and historical. Read-only.",
   "mcpServers": {
     "oddsrelay": {
       "command": "npx",

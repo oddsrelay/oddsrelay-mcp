@@ -7,10 +7,12 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
 - `history` asks for the API's largest page: 250 events of a snapshot, 50 of a closing day. A page of past prices costs
   the same whatever it holds, so 250 events of a snapshot cost 1,000 tokens, where 0.2.0 paid that for every ten.
 - What a call bought and could not show in one reply is kept in memory for five minutes, and `next_cursor` goes on from
-  it at no cost. 0.2.0 bought a long page of `raw_odds` or `history` again each time. Once the rows are gone the cursor is
-  refused, at no cost. A page of `history` can be read on for longer, and the same question asked again within five
-  minutes, as after a timeout, is not paid for twice. `next_page` gives the cursor to the page after it from the first
-  reply, as the API takes that cursor for five minutes only.
+  it at no cost. 0.2.0 bought a long page of `raw_odds` or `history` again each time. A page of `history` can be read on
+  for longer, and the same question asked again within five minutes, as after a timeout, is not paid for twice.
+  `next_page` gives the cursor to the page after it from the first reply, as the API takes that cursor for five minutes
+  only.
+- A cursor goes on only with the question it was given for, and from what that call bought. Any other, and one whose rows
+  are gone, is refused at no cost.
 - `odds` and `event_odds` take `cursor`, so every event of a board and every bookmaker of one event can be reached. Before,
   one long race hid the races after it.
 - `event_odds` pays only for the `bookmakers` and `markets` you name. One match at match odds went from 292 tokens to 27.
@@ -19,10 +21,11 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
   costs as much as the whole sport; the Premier League's match odds by the ids of its events cost about an eighth of that.
 - `sports` takes `search` and finds a competition by the words of its name. Without it, the tool lists the sports. It
   marks a name that several competitions share.
-- `history` finds a competition's events under every key bookmakers file them under, in one call for the same price, and
-  leaves out those the API files under another competition. La Liga's games sit under a key that is not the league's own.
-  An event filed under none has `competition_key` null, and one joined with another has `merged_into`. A key the free
-  list of events cannot place is read as given, with a note that says so.
+- `history` finds a competition's events under the keys bookmakers file them under and reads them in one call, the
+  competition's own first, then the others that came with them. La Liga's games sit under a key that is not the league's
+  own. An event filed under no competition has `competition_key` null, and one joined with another has `merged_into`. A
+  closing day without a game of the competition is not bought, and a key the free list of events cannot place is read as
+  given, each with a note that says so.
 - One event or bookmaker too long for a reply comes in parts, each saying which it is, so all that a call paid for can be
   read.
 - An empty reply says that market names differ from board to board, and a refusal over `max_tokens` says what lowers that

@@ -5,7 +5,7 @@ odds API: each bookmaker's own prices (a sportsbook's, in the US) and historical
 other region OddsRelay serves, in-play prices included, the UK & Ireland matched boards, the prices for one event, and
 the sport, event, bookmaker, region and coverage lists behind them.
 
-Ask it for betting odds in a chat, or let it look them up while your editor writes the code: an odds comparison screen,
+Ask it for sports odds in a chat, or let it look them up while your editor writes the code: an odds comparison screen,
 an arbitrage finder, an oddsmatcher for matched betting, a horse racing board, or a model on past football, tennis or
 NBA prices.
 
@@ -198,11 +198,14 @@ with `product_not_in_region`, and `raw_odds`, `event_odds` and `history` are the
 `history` reads the UK & Ireland from 17 October 2026, with exchange prices beside the bookmakers' (`bookmakers_only`
 leaves them out), and each other region, bookmakers only, from 16 November 2026. A date before a region's first day is
 refused with `date_out_of_range` and the earliest date it holds. A day is added the night after it ends, so today's
-prices come from `raw_odds`. Bookmakers file one league under several names, some of them shared with other leagues, and
-past prices go by those: ask for a competition by the key `sports` gives, and `history` reads its events under all of
-them, for the same price, and leaves out those the API files under another league. That filing can be wrong, so a note
-says how many were left out, and an event filed under none is shown with `competition_key` null. The server does not wrap
-one event's price changes or the bulk history files: the [docs](https://oddsrelay.io/docs) cover those.
+prices come from `raw_odds`. The server does not wrap one event's price changes or the bulk history files: the
+[docs](https://oddsrelay.io/docs) cover those.
+
+Bookmakers file one league under several names, some of them shared with other leagues, and past prices go by those. Ask
+for a competition by the key `sports` gives: `history` finds the names its events go by, reads them all in one call and
+shows that competition's events first. Other leagues' events that came with them follow if you read on, each with its own
+`competition_key`, and an event filed under none has null there. The API's filing can be wrong, and a competition can
+have two keys, so a note says whose the others are. A closing day on which the competition has no event is not bought.
 
 ## The token cap
 
@@ -220,10 +223,11 @@ competition's key, a time window or `in_play`, each costs as much as the whole s
 
 What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`
 costs nothing. After that the cursor is refused, at no cost: the board has moved on, so ask again without it. Past prices
-do not move, so a page of `history` can be read on for longer, and the same question asked again within five minutes, as
-by an assistant that stopped waiting for a slow answer, is not paid for twice. `next_page` is the cursor to the page after
-a long one. The API takes it for five minutes only, so an assistant that wants both pages asks for it first. Every reply
-from these four tools carries `tokens`: what the call cost and what is left.
+do not move, so a page of `history` stays there to read, and the same question asked again within five minutes, as by an
+assistant that stopped waiting for a slow answer, is not paid for twice. The server keeps about 100 MB, what was read last:
+naming the markets and bookmakers keeps a page of past prices short, at the same price. `next_page` is the cursor to the
+page after a long one. The API takes it for five minutes only, so an assistant that wants both pages asks for it first.
+Every reply from these four tools carries `tokens`: what the call cost and what is left.
 
 All four only read, but their MCP annotations mark them as calls with a cost rather than read-only, so a client
 that asks before such calls will ask you each time. `event_odds` reads the raw board, so it needs a key that can read raw odds.
@@ -232,9 +236,9 @@ that asks before such calls will ask you each time. `event_odds` reads the raw b
 
 Replies are compact JSON. Long lists are cut to `limit` rows (each tool has its own default) and to a size an
 assistant can read in one go, with a `more` note saying how many rows of the page just read were left out. `next_cursor`,
-passed back as `cursor`, goes on from the first row not shown. A single event or bookmaker too long for one reply comes in
-parts, each with the next of its bookmakers or markets and a `part` such as `1 of 3`. Naming the bookmakers and markets
-you want keeps an event whole.
+passed back as `cursor` with the same other arguments, goes on from the first row not shown; with others it is refused, at
+no cost. A single event or bookmaker too long for one reply comes in parts, each with the next of its bookmakers or
+markets and a `part` such as `1 of 3`. Naming the bookmakers and markets you want keeps an event whole.
 
 Errors come back as tool errors with the API's error `code` and, where the API sends them, the values it accepts:
 ask for an unknown bookmaker and the error lists the keys it accepts.

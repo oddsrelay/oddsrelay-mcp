@@ -1,6 +1,6 @@
 ---
 name: build-with-oddsrelay
-description: Build software on the OddsRelay odds API, such as an odds comparison screen, an oddsmatcher, an arbitrage finder, a price alert, a racing board or a price history for a model. Use when writing, fixing or reviewing code that reads bookmaker or exchange odds from OddsRelay (api.oddsrelay.io, or the oddsrelay packages for JavaScript and Python), and when deciding which call to make, how often to poll, what a loop will cost in tokens, how to compare one bet across bookmakers, how old a price is, or why a call was refused.
+description: Build software on the OddsRelay sports betting odds API, such as an odds comparison screen, an oddsmatcher, an arbitrage finder, a price alert, a racing board or a price history for a model. Use when writing, fixing or reviewing code that reads bookmaker or exchange odds from OddsRelay (api.oddsrelay.io, or the oddsrelay packages for JavaScript and Python), and when deciding which call to make, how often to poll, what a loop will cost in tokens, how to compare one bet across bookmakers, how old a price is, or why a call was refused.
 ---
 
 # Build with OddsRelay
@@ -135,18 +135,21 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
 
 - They start on 17 October 2026 in `uk` and 16 November 2026 in the other regions. A day is added the night after it ends.
 - They go by each event's `sport_key`, never by a competition's key, and one league's games sit under several, beside
-  other leagues' games: on 20 December 2026 La Liga's were under `soccer_laliga` and `soccer_spain_la_liga`, on 12 December
-  the Premier League's under `soccer_england_premier_league` and `soccer_premier_league`, a name that leagues elsewhere
-  share. So list the league's games first, free, with its competition key:
-  `/v2/events/state?sports=soccer_esp_la_liga_primera&states=started&commenceTimeFrom=<from>&commenceTimeTo=<to>`, from 15
-  November 2026, at most 7 days a call, following `meta.next_cursor`. That list holds other leagues' games too: keep those
-  whose `competition_key` is the league's. Ask for every `sport_key` they have in one call (up to 20, for one price), and
-  keep the rows whose `id` is one of theirs, or one of their `previous_ids`: a game can come under an old id, or under
-  both. Compare the teams before you join two rows as one game, as a few are joined by mistake. The list can hold a moved
-  game under its old day too: the prices are under the day it was played.
-- A snapshot holds games up to about eight weeks ahead, so list that many weeks from its time, with
-  `states=scheduled,started,gone,merged`. For a day before 15 November 2026 take the keys from the eight weeks after that,
-  and tell the games apart by their teams.
+  other leagues' games: on 20 December 2026 La Liga's were under `soccer_laliga` and `soccer_spain_la_liga`, on 12
+  December the Premier League's under `soccer_england_premier_league` and `soccer_premier_league`, a name that leagues
+  elsewhere share. So for a closing day list the league's games of that day first, free, with its competition key:
+  `/v2/events/state?sports=soccer_esp_la_liga_primera&states=started,merged&commenceTimeFrom=<from>&commenceTimeTo=<to>`,
+  from 15 November 2026, at most 7 days a call, following `meta.next_cursor`. That list holds other leagues' games too:
+  keep those whose `competition_key` is the league's. Look at the other competition keys in it as well: a league can
+  have two, as the NBA had outside the UK & Ireland in December 2026 (`basketball_usa_nba_competition` on some days,
+  `basketball_usa_nba` on others). Ask for every `sport_key` they have in one call (up to 20, for one price), and keep
+  the rows whose `id` is one of theirs, or one of their `previous_ids`: a game can come under an old id, or under both.
+  Compare the teams before you join two rows as one game, as a few are joined by mistake. The list can hold a moved game
+  under its old day too: the prices are under the day it was played.
+- A snapshot holds the games in play at that time and some that are months away. So list week by week from the week before
+  it to today, eight weeks on at most, with `states=scheduled,started,gone,merged`, then once with `states=scheduled` and no
+  times, which lists all that is still to come. For a day before 15 November 2026 do the same from 15 November on, and
+  tell the games apart by their teams.
 - An outcome has its `name`, as that bookmaker writes it, and no `side`, `point`, `team` or `unit`.
 - On `/v2/historical/closing`, `open_price` is the price at 00:00 UTC on the day, or when first seen after that. Where
   `close_price` is null the price was first seen after the start, so its `open_price` is an in-play one: leave it out. A
