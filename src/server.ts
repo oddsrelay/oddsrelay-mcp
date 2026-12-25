@@ -484,7 +484,9 @@ export function createServer(options: ServerOptions = {}): McpServer {
         date: z.string().describe("snapshot: a time, ISO 8601, such as 2026-11-16T12:00:00Z. closing: a UTC day, YYYY-MM-DD"),
         sport: key.describe(
           "Which sport: soccer, or a competition key from the sports tool; one marked shared only when there is no other, " +
-            "as it can bring several competitions. Two keys with one title can be one league: ask for both. The other keys its events are filed under are read with it, and a note names them",
+            "as it can bring several competitions. The other keys its events are filed under are read with it, and a note names them. " +
+            "Two keys with one title can be one league: ask for one first, as the other's events can come with it (a note counts " +
+            "them), and for the other only if a game is still missing",
         ),
         region,
         bookmakers: keys(40).optional().describe("Only these bookmaker keys"),
@@ -531,7 +533,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
       title: "Event odds",
       description:
         "Reads one event's prices (id from events or odds) at each bookmaker and exchange carrying it, before kick-off " +
-        "or in play. Name the markets, and the bookmakers when you know them: the price falls with each. Serves every " +
+        "or in play. Name the markets, and the bookmakers when you know them: each usually lowers the price. Serves every " +
         "region, one region code a call. Needs a key that can read raw odds. Spends tokens: priced first, and " +
         "refused when it would cost more than max_tokens. Pass next_cursor back as cursor within five minutes for " +
         "the bookmakers not shown, at no cost.",

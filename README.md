@@ -206,8 +206,8 @@ for a competition by the key `sports` gives: `history` finds the names its event
 shows that competition's events first. Other leagues' events that came with them follow if you read on, each with its own
 `competition_key`, and an event filed under none has null there. The API's filing can be wrong, and a competition can
 have two keys, so a note says whose the others are, and which competitions the API lists then under names that were not
-read. From 15 November 2026, where the API's list of past events begins, a closing day on which the competition has no
-event is not bought.
+read. A closing day on which the competition has no event is not bought where the API's list of past events, which begins
+on 15 November 2026, has a game of it from the week before to eight weeks after.
 
 ## The token cap
 
@@ -216,11 +216,11 @@ API what the call would cost (a quote, which spends nothing). If it would cost m
 makes no call, spends nothing and tells the assistant the price, so the assistant can narrow the filters or ask you
 before it tries again with a higher `max_tokens`.
 
-Each call takes one sport or the events you name, so it stays narrow. Naming markets and bookmakers brings the price of
-`raw_odds`, `event_odds` and the `standard` and `dutching` boards down; the other matched boards cost the same whatever you
-name. Showing fewer rows does not, except on `raw_odds`, whose page is `limit` events long. One competition, one day or
-what is in play costs least on `raw_odds` by the `ids` of its events, which `events` lists at no cost: asked for by a
-competition's key, a time window or `in_play`, each costs as much as the whole sport.
+Each call takes one sport or the events you name, so it stays narrow. Naming markets and bookmakers usually brings the
+price of `raw_odds`, `event_odds` and the `standard` and `dutching` boards down; the other matched boards cost the same
+whatever you name. Showing fewer rows does not, except on `raw_odds`, whose page is `limit` events long. One competition,
+one day or what is in play costs least on `raw_odds` by the `ids` of its events, which `events` lists at no cost: asked
+for by a competition's key, a time window or `in_play`, each costs as much as the whole sport.
 `history` always asks for the largest page the API has, because a page of past prices costs the same whatever it holds.
 
 What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`
