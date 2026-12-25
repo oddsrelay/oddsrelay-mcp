@@ -36,11 +36,15 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   are in `GET /v2/pricing` under `regions.<code>.historical`, for the region you ask.
 - **Quote first.** Add `quote=true` to any data call: it returns `{cost, remaining, rate_card}` and spends nothing.
   Tell the user the cost and ask before any call that costs more than they have agreed to.
-- Narrow every call: `sports` (a sport key or prefix such as `soccer` or `horse_racing`), `bookmakers`, `markets`
-  (such as `h2h` or `over_under`), `commenceTimeFrom` and `commenceTimeTo`. A narrow call costs a fraction of a whole board.
-- For one competition or a few events, list them with `GET /v2/events` and ask the raw board for `eventIds` (up to 50,
-  with `inPlay=include`): a competition's key in `sports` costs as much as its whole sport. One event is cheaper that way
-  too once you name its markets, because `/v2/odds/event/{id}` charges for all of them.
+- Narrow every call: `sports` (a sport key or prefix such as `soccer` or `horse_racing`), `bookmakers` and `markets`. On
+  the raw board, `standard` and `dutching`, naming bookmakers and markets costs a fraction of the whole board; the other
+  matched boards cost the same whatever you name.
+- Market names differ from board to board: the total is `over_under` on the raw board and in history, `totals` on
+  `standard` and `dutching`. `GET /v2/coverage` lists each board's. A name from another board can come back empty.
+- For one competition, one day, what is in play or a few events, list them with `GET /v2/events` and ask the raw board
+  for `eventIds` (up to 50, with `inPlay=include`; an empty list is read as every event). A competition's key in `sports`,
+  `commenceTimeFrom` with `commenceTimeTo`, and `inPlay=only` cut the reply but cost as much as the whole sport. One event
+  is cheaper by its id too once you name its markets, because `/v2/odds/event/{id}` charges for all of them.
 - The raw board is paged: follow `meta.next_cursor` (pass it back as `cursor`) until it is absent. A cursor expires
   soon after it is issued (the OpenAPI file gives how soon), so page straight through.
 
@@ -52,7 +56,8 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   lay, on the same fixture, market and line.
 - Each response's `meta` carries when the board was produced (`processed_at`) and, on matched boards, each
   bookmaker's last read (`last_seen`): say how old the data is from those, never guess.
-- A bookmaker's margin on a market is the sum of 1/price over its outcomes, minus 1.
+- A bookmaker's margin is the sum of 1/price over one whole set of its outcomes, minus 1: for a total, `over` and `under`
+  at the same `point` and `unit` (goals, corners and cards are all `over_under`).
 
 ## Limits to tell the user
 
@@ -64,6 +69,10 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   In each other region they are bookmakers only, from 16 November 2026 (an earlier date is 400 `date_out_of_range`).
   No starting prices. History is released a UTC day at a time, the night after the day, so today's prices come from
   the live routes.
+- History's `sports` goes by each event's `sport_key`, and one league's games sit under several. List the league's games
+  first, free, with `GET /v2/events/state?sports=<its competition key>&states=started`, `commenceTimeFrom` and
+  `commenceTimeTo` (at most 7 days apart, from 15 November 2026), ask for every `sport_key` it gives in one call and keep
+  the events whose `id` it lists. The MCP server's `history` does this by itself.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,

@@ -2,32 +2,37 @@
 
 ## 0.3.0 (2026-12-25)
 
-Past prices cost far less, nothing you have paid for is hidden, and this repository installs in more code editors.
+Past prices cost far less, a long reply can be read on at no cost, and this repository installs in more code editors.
 
 - `history` asks for the API's largest page: 250 events of a snapshot, 50 of a closing day. A page of past prices costs
   the same whatever it holds, so 250 events of a snapshot cost 1,000 tokens, where 0.2.0 paid that for every ten.
 - What a call bought and could not show in one reply is kept in memory for five minutes, and `next_cursor` goes on from
-  it at no cost. 0.2.0 bought a long page of `raw_odds` or `history` again each time.
-- `odds` and `event_odds` take `cursor`, so every event and every bookmaker of a board can be reached. Before, one long
-  race hid the races after it.
+  it at no cost. 0.2.0 bought a long page of `raw_odds` or `history` again each time. Once the rows are gone the cursor is
+  refused, at no cost.
+- `odds` and `event_odds` take `cursor`, so every event of a board and every bookmaker of one event can be reached. Before,
+  one long race hid the races after it.
 - `event_odds` pays only for the `bookmakers` and `markets` you name. One match at match odds went from 292 tokens to 27.
   It now always answers for an event in play, and `in_play` is gone.
-- `raw_odds` takes `ids`, the events you want, in place of a sport. A competition's key costs as much as its whole sport;
-  the Premier League's match odds by the ids of its events cost about an eighth of that.
+- `raw_odds` takes `ids`, the events you want, in place of a sport. A competition's key, a time window or `in_play` alone
+  costs as much as the whole sport; the Premier League's match odds by the ids of its events cost about an eighth of that.
 - `sports` takes `search` and finds a competition by the words of its name. Without it, the tool lists the sports. It
   marks a name that several competitions share.
-- `history` says so when a competition's past prices are filed under other keys as well, as the Premier League's are.
+- `history` finds a competition's events under every key bookmakers file them under, in one call for the same price, and
+  leaves out other competitions' events that share a key. La Liga's games sit under a key that is not the league's own.
 - One event or bookmaker too long for a reply is cut to the bookmakers or markets that fit, and says how many were left out.
-- `commence_to` with a date alone means the end of that day.
+- An empty reply says that market names differ from board to board, and a refusal over `max_tokens` says what lowers that
+  tool's price.
+- Every key `sports` gives is taken: 0.2.0 refused those with an accent, such as `soccer_süper_lig`.
+- `commence_to` with a date alone means the end of that day (UTC).
 - A key setting your editor left unfilled, such as `${ODDSRELAY_KEY}`, counts as no key, and the reply says where a key goes.
 - A second Agent Skill, `skills/build-with-oddsrelay`: writing code on the API, with `follow-raw.mjs`, which keeps the raw
   board in memory and pays for what changed.
 - Plugins, all read from this repository: Claude Code (`.claude-plugin/`), Cursor, now named Grok Build
   (`.cursor-plugin/`), and the open Agent Plugins format that Kiro reads (`plugin.json` and `mcp.json`). Each adds this
   server and both Agent Skills. The README says what they run and where your key goes.
-- `plugin/`: the reading skill alone, for Anthropic's plugin directory, which takes a plugin that starts a server on your
-  computer only from a verified organisation.
-- The reading skill named a market key, `totals`, that is not one: it is `over_under`.
+- `plugin/`: the reading skill alone, for Anthropic's plugin directory.
+- The reading skill gave `totals` as a market key without saying where: it is the total on `standard` and `dutching`, and
+  `over_under` on the raw board and in history.
 - Built on `oddsrelay` 0.2.0.
 
 ## 0.2.0 (2026-11-18)

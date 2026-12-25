@@ -7,8 +7,8 @@ description: Build software on the OddsRelay odds API, such as an odds compariso
 
 One keyed REST API at `https://api.oddsrelay.io`. Every route is `GET` and answers JSON. It serves bookmakers' own prices
 in the UK & Ireland (`uk`) and 20 more regions, exchange prices and matched boards in `uk`, in-play prices and past
-prices. The contract is https://oddsrelay.io/openapi.json: read it before you use a parameter this skill does not name,
-because an unknown one is refused.
+prices. The contract is https://oddsrelay.io/openapi.json, a long file: search it for any parameter this skill does not
+name, because a misspelt one can be refused or ignored.
 
 If the OddsRelay MCP tools are connected, use them to look while you write: `sports` finds a key, `coverage` lists the
 markets, `raw_odds` with a small `limit` shows real rows. The software you build calls the API itself.
@@ -20,8 +20,9 @@ markets, `raw_odds` with a small `limit` shows real rows. The software you build
    sign-up, with no card, then no tokens until you choose a plan, on the same key.
 2. **Ask who will use it.** Paid self-serve plans are for one person's own use. A business, or anything that shows the
    data to other people, runs on Enterprise (https://oddsrelay.io/enterprise). Tell the user before you build it.
-3. **Price the loop first.** Add `quote=true` to any data call and it answers `{cost, remaining, rate_card}`, free. A
-   month costs that times the calls you make: every 30 seconds is 86,400 calls in 30 days.
+3. **Price the loop first.** Add `quote=true` to any data call and it answers `{cost, remaining, rate_card}`, free. Quote
+   the call the loop repeats, with `updatedSince` for a raw follow-up, and add up its pages. Every 30 seconds is 86,400
+   calls in 30 days. Plans: https://oddsrelay.io/pricing.
 
 ## Start from the client
 
@@ -35,8 +36,10 @@ const client = new OddsRelay();
 const soon = new Date(Date.now() + 3 * 86_400_000);
 const list = await client.events({ region: "uk", sport: "soccer_english_premier_league", commenceTimeTo: soon.toISOString() });
 const eventIds = list.data.data.filter((e) => e.home_team).map((e) => e.id).slice(0, 50);
-const res = await client.raw({ region: "uk", eventIds, markets: "h2h", inPlay: "include", limit: 50 }, { maxTokens: 500 });
-for (const event of res.data.data) console.log(event.home_team, "v", event.away_team, event.bookmakers.length);
+if (eventIds.length) {
+  const res = await client.raw({ region: "uk", eventIds, markets: "h2h", inPlay: "include", limit: 50 }, { maxTokens: 500 });
+  for (const event of res.data.data) console.log(event.home_team, "v", event.away_team, event.bookmakers.length);
+}
 ```
 
 ```python
@@ -47,10 +50,13 @@ client = OddsRelay()
 soon = datetime.now(timezone.utc) + timedelta(days=3)
 listed = client.events("soccer_english_premier_league", region="uk", commence_time_to=soon).data["data"]
 ids = [e["id"] for e in listed if e["home_team"]][:50]
-res = client.raw(region="uk", event_ids=ids, markets="h2h", in_play="include", limit=50, max_tokens=500)
-for event in res.data["data"]:
-    print(event["home_team"], "v", event["away_team"], len(event["bookmakers"]))
+if ids:
+    res = client.raw(region="uk", event_ids=ids, markets="h2h", in_play="include", limit=50, max_tokens=500)
+    for event in res.data["data"]:
+        print(event["home_team"], "v", event["away_team"], len(event["bookmakers"]))
 ```
+
+Keep the check on the list. The API reads an empty `eventIds` as no filter, so that call would ask for every event.
 
 Without a client, send `Authorization: Bearer <key>` and `Accept-Encoding: gzip`: the large boards refuse a call that
 turns gzip down, as Python's `urllib` does unless told otherwise.
@@ -62,7 +68,7 @@ turns gzip down, as Python's `urllib` does unless told otherwise.
 | Every bookmaker's price on each event, side by side | `/v2/odds/raw`, any region |
 | An oddsmatcher: each back price beside the exchange lay price | `/v2/odds/standard`, `uk` only. Also `2up`, `bog`, `each-way`, `extra-place` |
 | An arbitrage finder | `/v2/odds/dutching`, `uk` only: each market's best set of back prices, already put together. In another region, work it out from raw |
-| One competition, or the events you pick | `/v2/events?sport=<key>`, free, then `/v2/odds/raw?eventIds=` with up to 50 ids. A competition's key in `sports` costs as much as its whole sport |
+| One competition, one day, what is in play, or the events you pick | `/v2/events?sport=<key>`, free (`status` is `started` in play), then `/v2/odds/raw?eventIds=` with up to 50 ids and `inPlay=include`. A competition's key in `sports`, a time window or `inPlay=only` costs as much as the whole sport |
 | One event's prices | The same, with one id. `/v2/odds/event/<id>` charges for every market and bookmaker |
 | Whether an event is still on | `/v2/events/state`, then `/v2/events/changes?since=`, both free |
 | Past prices | `/v2/historical/odds/raw` (the board at one moment), `/v2/historical/closing` (a day's opening and closing prices), `/v2/historical/events/<id>/odds` (one event's changes), `/v2/historical/files` (whole days as CSV) |
@@ -72,46 +78,68 @@ turns gzip down, as Python's `urllib` does unless told otherwise.
 
 One process reads the API and writes to your store; every user reads the store. Never call the API from a page view: the
 key would be exposed or the bill would grow with visitors. Name the sports, markets and bookmakers you use: on raw,
-`standard` and `dutching` each one named makes the call cheaper.
+`standard` and `dutching` that makes the call cheaper. One call names at most 40 bookmakers and 20 markets.
 
 - **Matched boards** come whole in one reply. Poll with `format=bare`: its ETag moves only when your events do, and an
   unchanged board is a free 304 (`res.notModified`, or `res.not_modified` in Python), so keep the last one.
 - **Raw** is paged, 250 events at most. Copy [`assets/follow-raw.mjs`](assets/follow-raw.mjs), or port it as it stands:
-  one full walk, then walks with `updatedSince`, which cost about a tenth while it is under 120 seconds back. An event in such
-  a reply carries only the bookmakers that changed, and `meta.removed` says what has left.
+  one full walk, then walks with `updatedSince`, which cost a tenth to a fifth of it. An event in such a reply carries
+  only the bookmakers that changed, and `meta.removed` says what has left. More than 120 seconds back, a follow-up costs
+  more than a full walk: walk again instead, as the file does.
 
 ## Compare the same bet
 
-- The same bet at two bookmakers has the same event `id`, market `key`, `side` and `point`, plus `team` on one team's own
-  market and `description` (the player) on a player's. `side` is `home`, `away`, `draw`, `over` or `under`, read against
-  this event's `home_team` and `away_team`. An outcome's `name` is each bookmaker's own wording, so use it only where
-  there is no `side`, as on a race winner or a correct score:
+- The same bet at two bookmakers has the same event `id`, market `key`, `side`, `point` and `unit`, plus `team` on one
+  team's own market and `description` (the player) on a player's. `unit` is what the line counts: `over_under` and
+  `handicap` hold goals, corners and cards, so without it under 2.5 goals meets under 2.5 cards, and an arbitrage shows
+  that is not there. `side` is `home`, `away`, `draw`, `over` or `under`, read against this event's `home_team` and
+  `away_team`. An outcome's `name` is each bookmaker's own wording, so use it only where there is no `side`, as on a race
+  winner or a correct score:
 
   ```js
-  const bet = (event, market, o) => [event.id, market.key, o.team, o.description, o.side ?? o.name, o.point].join("|");
+  const bet = (event, market, o) =>
+    [event.id, market.key, o.team, o.description, o.side ?? o.name, o.point, o.unit].join("|");
   ```
 
 - An exchange on raw (`betfair_exchange`, `smarkets`, `matchbook`) has its back price under the market's key and its lay
   price under the same key with `_lay`, such as `h2h_lay`, with the stake waiting there in `available`. A lay price is not
   a price to back: keep `_lay` out of a best price. Exchange prices are before commission.
-- Before you add up 1/price, check the set is whole: two sides for a total or a US moneyline, three where any bookmaker
-  prices the draw.
+- Before you add up 1/price, check the set is whole and of one kind: `over` and `under` at one `point` and `unit`; for a
+  result, `home` and `away`, with `draw` where any bookmaker prices it.
 - A race has a `venue` and no teams, an outright an `event_name`: `home_team` can be null. Show `venue` and
   `commence_time`, or `event_name`. A race's winner market sold each-way carries `places`, `place_fraction` and
   `extra_place`.
-- Football is `soccer`. `sports` takes a sport or a competition's key from `/v2/sports`. Past prices alone go by the
-  event's `sport_key`: the Premier League is `soccer_premier_league` there, a name other countries' leagues share.
-- The moneyline is `h2h`, the spread `handicap`, the total `over_under`, player props the keys that start `player_`.
-  There is no `totals`, `spreads` or `moneyline`. Prices are decimal; raw also takes `oddsFormat=american`.
+- Football is `soccer`. `sports` takes a sport or a competition's key from `/v2/sports`; past prices work otherwise (below).
+- On raw and in past prices the moneyline is `h2h`, the spread `handicap`, the total `over_under`, and player props the
+  keys that start `player_`. The matched boards have names of their own: on `standard` and `dutching` the total is
+  `totals`. `/v2/coverage` lists each board's. A name from another board can come back empty instead of refused.
+- Prices are decimal; raw also takes `oddsFormat=american`.
 
 ## How old a price is
 
 - Raw's `last_update` is when a market last changed, not when it was last read: a quiet market's is old and its price
-  still stands. Add `includeReadTimes=true` for `last_read` on each bookmaker, and `card_read` for its deeper markets.
+  still stands. Add `includeReadTimes=true` for `last_read` on each bookmaker, and `card_read` for its deeper markets where
+  it reads those separately.
 - On a matched board, `meta.last_seen` gives each bookmaker's last read by sport. `format=bare` leaves it out.
 - A price missing from the board is gone. Take it down; do not go on showing the last one.
 - Events in play are left out unless you ask: `inPlay=include` or `only` on raw and one event, `only` on `standard` and
   `dutching`. An event keeps its `id` across kick-off.
+
+## Past prices
+
+- They start on 17 October 2026 in `uk` and 16 November 2026 in the other regions. A day is added the night after it ends.
+- They go by each event's `sport_key`, never by a competition's key, and one league's games sit under several: on 20
+  December 2026 La Liga's were under `soccer_spain_la_liga`, on 12 December the Premier League's under
+  `soccer_england_premier_league` and `soccer_premier_league`, a name that leagues elsewhere share. So list the league's
+  games first, free, with its competition key:
+  `/v2/events/state?sports=soccer_la_liga&states=started&commenceTimeFrom=<from>&commenceTimeTo=<to>`, from 15 November
+  2026, at most 7 days a call. Ask for every `sport_key` it gives in one call (up to 20, for one price) and keep the rows
+  whose `id` it lists. It can hold a moved game under its old day too: the prices are under the day it was played.
+- An outcome has its `name`, as that bookmaker writes it, and no `side`, `point`, `team` or `unit`.
+- On `/v2/historical/closing`, `open_price` is the price at 00:00 UTC on the day, or when first seen after that. A price
+  taken down before the start still has a `close_price`: compare `last_seen` with `commence_time`.
+- A key nothing matches is not refused: the reply is empty. A busy day can take a minute or more to answer, and the Python
+  client gives up after 30 seconds: `OddsRelay(timeout=180)`.
 
 ## When a call is refused
 

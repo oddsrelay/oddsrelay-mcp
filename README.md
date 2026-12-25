@@ -90,20 +90,22 @@ version does not fill the variable in: write the key itself there and keep the f
 }
 ```
 
-This repository is also a plugin for it, with the server and both Agent Skills: `.cursor-plugin/plugin.json`. Set the key
-under Plugins, Configure.
+This repository is also a plugin for it, with the server and both Agent Skills: `.cursor-plugin/plugin.json`. A team admin
+can import the repository as a team marketplace (Dashboard, Plugins & MCPs, New marketplace) and set the key there with
+Configure variables. On your own, the block above is the simplest.
 
 ### Kiro
 
-Powers, Add Custom Power, Import power from GitHub, then paste `https://github.com/oddsrelay/oddsrelay-mcp`. The power
-adds the server and both Agent Skills. It reads the key from your environment variable `ODDSRELAY_KEY`: Kiro asks you to
-approve that variable the first time.
+Powers, Add Custom Power, Import power from a repository URL (Import power from GitHub before Kiro 1.4.236), then paste
+`https://github.com/oddsrelay/oddsrelay-mcp`. The power adds the server and both Agent Skills. It reads the key from your
+environment variable `ODDSRELAY_KEY`: Kiro asks you to approve that variable the first time.
 
 ### Other editors
 
 `plugin.json`, `mcp.json` and `skills/` at the root of this repository follow the open
-[Agent Plugins](https://agent-plugins.org) format, so an editor that reads it can load this repository. An editor that
-passes `${ODDSRELAY_KEY}` on as it is written gets a reply saying the key is not set, and no call is made.
+[Agent Plugins](https://agent-plugins.org) format, so an editor that reads it can load this repository. If the server then
+says that no key is set, your editor passes `${ODDSRELAY_KEY}` on as it is written: add the server with the block under
+Cursor instead, with the key itself in it, and keep that file out of anything you commit.
 
 ### Gemini CLI
 
@@ -150,7 +152,7 @@ Kiro power and the Gemini CLI extension load both.
 - [`build-with-oddsrelay`](skills/build-with-oddsrelay/SKILL.md), for writing code on the API: which call to make, how to
   poll and what it costs, how to compare one bet across bookmakers, how old a price is and what each refusal means. It
   carries [`follow-raw.mjs`](skills/build-with-oddsrelay/assets/follow-raw.mjs), which keeps the raw board in memory and
-  pays about a tenth of its price for each update.
+  pays a tenth to a fifth of its price for each update.
 
 ## Tools
 
@@ -180,8 +182,9 @@ with `product_not_in_region`, and `raw_odds`, `event_odds` and `history` are the
 `history` reads the UK & Ireland from 17 October 2026, with exchange prices beside the bookmakers' (`bookmakers_only`
 leaves them out), and each other region, bookmakers only, from 16 November 2026. A date before a region's first day is
 refused with `date_out_of_range` and the earliest date it holds. A day is added the night after it ends, so today's
-prices come from `raw_odds`. The server does not wrap one event's price changes or the bulk history files: the
-[docs](https://oddsrelay.io/docs) cover those.
+prices come from `raw_odds`. Bookmakers file one league under several names, and past prices go by those: ask for a
+competition by the key `sports` gives, and `history` reads its events under all of them, for the same price. The server
+does not wrap one event's price changes or the bulk history files: the [docs](https://oddsrelay.io/docs) cover those.
 
 ## The token cap
 
@@ -190,15 +193,16 @@ API what the call would cost (a quote, which spends nothing). If it would cost m
 makes no call, spends nothing and tells the assistant the price, so the assistant can narrow the filters or ask you
 before it tries again with a higher `max_tokens`.
 
-Each call takes one sport or the events you name, so it stays narrow, and naming markets and bookmakers brings the price
-of `odds`, `raw_odds` and `event_odds` down. Showing fewer rows does not, except on `raw_odds`, whose page is `limit`
-events long. One competition costs least on `raw_odds` by the `ids` of its events, which `events` lists at no cost: a
-competition's key costs as much as its whole sport.
+Each call takes one sport or the events you name, so it stays narrow. Naming markets and bookmakers brings the price of
+`raw_odds`, `event_odds` and the `standard` and `dutching` boards down; the other matched boards cost the same whatever you
+name. Showing fewer rows does not, except on `raw_odds`, whose page is `limit` events long. One competition, one day or
+what is in play costs least on `raw_odds` by the `ids` of its events, which `events` lists at no cost: asked for by a
+competition's key, a time window or `in_play`, each costs as much as the whole sport.
 `history` always asks for the largest page the API has, because a page of past prices costs the same whatever it holds.
 
 What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`
-costs nothing; after that the page is priced and bought again. Every reply from these four tools carries `tokens`: what
-the call cost and what is left.
+costs nothing. After that the cursor is refused, at no cost: the board has moved on, so ask again without it. Every reply
+from these four tools carries `tokens`: what the call cost and what is left.
 
 All four only read, but their MCP annotations mark them as calls with a cost rather than read-only, so a client
 that asks before such calls will ask you each time. `event_odds` reads the raw board, so it needs a key that can read raw odds.
@@ -206,9 +210,10 @@ that asks before such calls will ask you each time. `event_odds` reads the raw b
 ## Replies
 
 Replies are compact JSON. Long lists are cut to `limit` rows (each tool has its own default) and to a size an
-assistant can read in one go, with a `more` note saying how many rows were left out. `next_cursor`, passed back as
-`cursor`, goes on from the first row not shown. A single event or bookmaker too long for one reply shows the bookmakers
-or markets that fit, and its own `more` says how many were left out.
+assistant can read in one go, with a `more` note saying how many rows of the page just read were left out. `next_cursor`,
+passed back as `cursor`, goes on from the first row not shown. A single event or bookmaker too long for one reply shows
+the bookmakers or markets that fit, and its own `more` says how many were left out: `event_odds` reads the rest of a long
+event, and naming markets shortens a long bookmaker.
 
 Errors come back as tool errors with the API's error `code` and, where the API sends them, the values it accepts:
 ask for an unknown bookmaker and the error lists the keys it accepts.

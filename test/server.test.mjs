@@ -163,9 +163,17 @@ test("what a call paid for is shown to the end for one price", async () => {
     assert.deepEqual(replies.flatMap((r) => r.events.map((e) => e.event_id)), data().data.map((e) => e.event_id));
     assert.deepEqual(replies.map((r) => r.tokens.cost), sizes.map((_, i) => (i ? 0 : 12)));
     assert.equal(bought().length, 1);
-    assert.match(replies[0].more, /not shown: pass next_cursor back as cursor\. They are paid for/);
+    assert.match(replies[0].more, /^\d+ more events not shown: pass next_cursor back as cursor\. They are paid for/);
     assert.equal(replies[0].meta.count, data().meta.count);
   }
+
+  // The end of a list asked for again, as after a timeout, is still paid for.
+  const again = shop(10, () => board(12));
+  const client = await connect(again.fetch);
+  const ask = async (more) => (await call(client, "odds", { ...oddsArgs, limit: 8, ...more })).body;
+  const { next_cursor: end } = await ask();
+  for (const reply of [await ask({ cursor: end }), await ask({ cursor: end })]) assert.deepEqual([reply.events.length, reply.tokens.cost], [4, 0]);
+  assert.equal(again.bought().length, 1);
 
   // Raw pages: each is bought once, whatever it took to show it.
   const pages = { "": rawBoard(3, "P2"), P2: rawBoard(2) };
@@ -174,14 +182,26 @@ test("what a call paid for is shown to the end for one price", async () => {
   const replies = await walk(await connect(fetch), "raw_odds", { sport: "soccer", region: "us", limit: 3 });
   assert.deepEqual(replies.map((r) => r.events.map((e) => e.id)), [["or_evt_0"], ["or_evt_1"], ["or_evt_2"], ["or_evt_0", "or_evt_1"]]);
   assert.deepEqual(bought().map((u) => u.searchParams.get("cursor")), [null, "P2"]);
+  assert.match(replies[0].more, /^2 more events of this page not shown/, "more pages follow, so the count is not the whole list's");
 });
 
-test("a first call always buys fresh prices, and rows kept too long are bought again", async (t) => {
+test("lists read side by side each go on for nothing", async () => {
+  const { fetch, bought } = shop(10, () => board(12));
+  const client = await connect(fetch);
+  const sports = ["soccer", "tennis", "golf", "darts", "mma", "cricket", "boxing", "snooker"];
+  const ask = async (sport, cursor) => (await call(client, "odds", { ...oddsArgs, sport, limit: 5, cursor })).body;
+  const cursors = [];
+  for (const sport of sports) cursors.push((await ask(sport)).next_cursor);
+  for (const [i, sport] of sports.entries()) assert.equal((await ask(sport, cursors[i])).tokens.cost, 0, sport);
+  assert.equal(bought().length, sports.length);
+});
+
+test("a first call always buys fresh prices, and rows no longer kept are refused, never bought again unasked", async (t) => {
   const clock = Date.now;
   t.after(() => (Date.now = clock));
   let now = clock();
   Date.now = () => now;
-  const { fetch, bought } = shop(10, () => board(12));
+  const { fetch, calls, bought } = shop(10, () => board(12));
   const client = await connect(fetch);
   const ask = (args) => call(client, "odds", { ...oddsArgs, limit: 5, ...args });
   const { next_cursor } = (await ask()).body;
@@ -189,16 +209,13 @@ test("a first call always buys fresh prices, and rows kept too long are bought a
   assert.equal(bought().length, 2, "the same question again is a new board");
   now += 299_000;
   assert.equal((await ask({ cursor: next_cursor })).body.tokens.cost, 0);
+  // Kept for the question asked, not for another one, and for five minutes. The board has moved on since: going on from
+  // the same place in a new one would pass over events without a word.
+  const made = calls.length;
+  const other = await ask({ cursor: next_cursor, markets: ["h2h"] });
   now += 2_000;
-  const late = await ask({ cursor: next_cursor });
-  assert.equal(late.body.tokens.cost, 12);
-  assert.equal(late.body.events[0].event_id, "or_evt_5", "from the same place");
-  assert.equal(bought().length, 3);
-
-  // Kept for the question asked, not for another one; and a dear re-buy is refused like any call.
-  assert.equal((await ask({ cursor: next_cursor, markets: ["h2h"] })).body.tokens.cost, 12);
-  now += 301_000;
-  assert.equal((await ask({ cursor: next_cursor, max_tokens: 5 })).body.error, "over_max_tokens");
+  for (const res of [other, await ask({ cursor: next_cursor })]) assert.match(res.body.message, /^the rows this cursor goes on from are gone/);
+  assert.equal(calls.length, made, "nothing asked, nothing spent");
   const bad = await ask({ cursor: "made_up" });
   assert.match(bad.body.message, /^cursor not recognised/);
 });
@@ -214,7 +231,7 @@ test("one row longer than a reply is cut to the parts that fit, and says so", as
   assert.ok(raw.text.length < 32000, String(raw.text.length));
   const [event] = raw.body.events;
   assert.deepEqual(event.bookmakers.map((b) => b.key), ["bet365"]);
-  assert.match(event.more, /^1 more bookmakers not shown/);
+  assert.match(event.more, /^1 more bookmakers not shown.*event_odds/);
   assert.match(event.bookmakers[0].more, /^2\d more markets not shown/);
   assert.equal(event.bookmakers[0].markets[0].key, "m0");
 
@@ -284,7 +301,7 @@ test("a date alone as commence_to means the end of that day", async () => {
   await call(client, "events", { sport: "soccer", commence_to: "2026-12-26T12:00:00Z" });
   assert.equal(calls.at(-1).url.searchParams.get("commenceTimeTo"), "2026-12-26T12:00:00Z");
   const { tools } = await client.listTools();
-  assert.match(tools.find((t) => t.name === "odds").inputSchema.properties.commence_to.description, /end of that day/);
+  assert.match(tools.find((t) => t.name === "odds").inputSchema.properties.commence_to.description, /end of that day \(UTC\)/);
 });
 
 test("events reaches every row when limit cuts a page short", async () => {
@@ -368,13 +385,46 @@ test("raw_odds refuses a region that is not lowercase codes joined by commas, be
   assert.equal(calls.length, 0);
 });
 
-/** History pages, and the events lookup behind the note on a competition's other names. */
-function archive(names, next = null) {
+test("every key the sports tool gives is taken, letters with accents too, and never two in one", async () => {
+  const { fetch, calls } = shop(10, () => rawBoard(1));
+  const client = await connect(fetch);
+  await call(client, "raw_odds", { sport: "soccer_s\u00fcper_lig" });
+  assert.equal(calls.at(-1).url.searchParams.get("sports"), "soccer_s\u00fcper_lig");
+  const made = calls.length;
+  for (const sport of ["soccer,tennis", "Soccer", "ice hockey", ""]) {
+    const res = await client.callTool({ name: "raw_odds", arguments: { sport } }).catch(() => ({ isError: true }));
+    assert.equal(res.isError, true, JSON.stringify(sport));
+  }
+  assert.equal(calls.length, made);
+});
+
+test("an empty reply says that market names differ from board to board", async () => {
+  const client = await connect(shop(0, () => rawBoard(0)).fetch);
+  const past = { kind: "closing", date: "2026-12-20", sport: "football" };
+  for (const [name, args] of [["odds", { ...oddsArgs, markets: ["over_under"] }], ["raw_odds", { sport: "soccer", markets: ["totals"] }], ["history", past]]) {
+    const { body } = await call(client, name, args);
+    assert.deepEqual(body.events, []);
+    assert.match(body.note, /nothing was spent.*coverage/, name);
+  }
+});
+
+test("a call over the cap is refused with advice that lowers that tool's price", async () => {
+  const client = await connect(stub(() => quote(900000)).fetch);
+  const advice = { odds: [oddsArgs, /standard and dutching/], raw_odds: [{ sport: "soccer" }, /ids/], event_odds: [{ id: "or_evt_1" }, /markets/], history: [{ kind: "snapshot", date: "2026-12-20T12:00:00Z", sport: "soccer" }, /same whatever you name/] };
+  for (const [name, [args, words]] of Object.entries(advice)) {
+    const { body } = await call(client, name, args);
+    assert.deepEqual([body.error, body.cost], ["over_max_tokens", 900000]);
+    assert.match(body.message, words, name);
+  }
+});
+
+/** History pages, and the API's free list of past events behind them: `listed` rows, or a failed lookup when null. */
+function archive(listed, next = null, data = rawBoard(12).data) {
   const { fetch, calls } = stub((u) => {
-    if (u.pathname === "/v2/events") return names ? [200, { meta: { next_cursor: null }, data: names.map((sport_key) => ({ sport_key, competition_key: "soccer_english_premier_league" })) }] : [500, {}];
-    return isQuote(u) ? quote(40) : [200, rawBoard(12, next), spent];
+    if (u.pathname === "/v2/events/state") return listed ? [200, { meta: { next_cursor: null }, data: listed }] : [500, {}];
+    return isQuote(u) ? quote(40) : [200, { ...rawBoard(0, next), data }, spent];
   });
-  return { fetch, calls, past: () => calls.map((c) => c.url).filter((u) => u.pathname !== "/v2/events") };
+  return { fetch, calls, past: () => calls.map((c) => c.url).filter((u) => u.pathname !== "/v2/events/state") };
 }
 
 test("history buys the largest page of the snapshot and closing routes, quoting first, and shows limit at a time", async () => {
@@ -405,25 +455,42 @@ test("history buys the largest page of the snapshot and closing routes, quoting 
   assert.equal(last.searchParams.get("region"), null, "left out, the API picks the region");
 });
 
-test("history names the other keys a competition's events are filed under, on its first page only", async () => {
-  const args = { kind: "closing", date: "2026-12-19", sport: "soccer_english_premier_league" };
-  const names = ["soccer_english_premier_league", "soccer_premier_league", "soccer_english_premier_league_specials", "soccer_premier_league"];
-  const { fetch, calls } = archive(names, "N2");
+test("history reads a competition under every key its events are filed under, at one price, and leaves the others' out", async () => {
+  const LIGA = "soccer_la_liga";
+  const game = (id, sport_key, commence_time) => ({ ...rawEvent, id, sport_key, commence_time });
+  const listed = [game("a", LIGA), game("b", "soccer_spain_la_liga"), game("c", "soccer_spain_la_liga")];
+  const day = "2026-12-20T15:00:00Z";
+  const rows = [game("a", LIGA, day), game("b", "soccer_spain_la_liga", day), game("x", "soccer_spain_la_liga", day), game("w", `${LIGA}_women`, day), game("y", "soccer_spain_la_liga", "2027-01-09T15:00:00Z")];
+  const { fetch, calls, past } = archive(listed, "N2", rows);
   const client = await connect(fetch);
+  const ids = (res) => res.body.events.map((e) => e.id);
+  const args = { kind: "closing", date: "2026-12-20", sport: LIGA, region: "uk" };
   const first = await call(client, "history", args);
-  assert.match(first.body.note, /filed under these keys too: soccer_premier_league\. /);
-  const lookups = () => calls.filter((c) => c.url.pathname === "/v2/events");
-  assert.equal(lookups()[0].url.searchParams.get("sport"), args.sport);
-  assert.equal("note" in (await call(client, "history", { ...args, cursor: "N2" })).body, false);
-  assert.equal(lookups().length, 1);
+  const q = calls[0].url.searchParams;
+  assert.deepEqual([calls[0].url.pathname, q.get("sports"), q.get("region"), q.get("commenceTimeFrom"), q.get("commenceTimeTo")], ["/v2/events/state", LIGA, "uk", "2026-12-20T00:00:00Z", "2026-12-26T23:59:59Z"]);
+  assert.match(q.get("states"), /started/);
+  assert.deepEqual(ids(first), ["a", "b", "w", "y"], "x is another league's; w has the league's own key; y starts after the week the list was asked for");
+  assert.match(first.body.note, /filed under soccer_spain_la_liga too/);
+  await call(client, "history", { ...args, cursor: "N2" });
+  assert.deepEqual(past().map((u) => u.searchParams.get("sports")), Array(4).fill(`${LIGA},soccer_spain_la_liga`), "the API's cursor goes on only from the same question");
 
-  // Nothing to say for a name several competitions share or a whole sport, or when the lookup fails: the prices still come.
-  const shared = await call(await connect(archive(names).fetch), "history", { ...args, sport: "soccer_premier_league" });
-  assert.equal("note" in shared.body, false);
-  const whole = await call(await connect(archive(["soccer_epl", "soccer_premier_league"]).fetch), "history", { ...args, sport: "soccer" });
-  assert.equal("note" in whole.body, false);
-  const failed = await call(await connect(archive(null).fetch), "history", args);
-  assert.deepEqual([failed.isError, failed.body.events.length, "note" in failed.body], [false, 12, false]);
+  // A page that held other leagues' events alone was still paid for, and says why it is empty.
+  const none = await call(await connect(archive(listed, null, [rows[2]]).fetch), "history", args);
+  assert.deepEqual([none.body.events, none.body.tokens.cost], [[], 12]);
+  assert.match(none.body.note, /left out/);
+
+  // The list begins on 15 November 2026: before it, the first week's keys, and nothing is left out unseen.
+  const early = archive(listed, null, [game("z", "soccer_spain_la_liga", "2026-10-24T15:00:00Z")]);
+  assert.deepEqual(ids(await call(await connect(early.fetch), "history", { ...args, date: "2026-10-24" })), ["z"]);
+  assert.equal(early.calls[0].url.searchParams.get("commenceTimeFrom"), "2026-11-15T00:00:00Z");
+
+  // A whole sport, a sport with more keys than one call takes, and a failed lookup are read as they were asked.
+  const many = Array.from({ length: 30 }, (_, i) => game(`m${i}`, `other_${i}`));
+  for (const rows of [[game("a", LIGA)], many, null]) {
+    const plain = archive(rows);
+    const res = await call(await connect(plain.fetch), "history", args);
+    assert.deepEqual([res.isError, res.body.events.length, "note" in res.body, plain.past()[0].searchParams.get("sports")], [false, 12, false, LIGA]);
+  }
 });
 
 test("history passes on the archive's earliest date when a date is before it, and its cap refuses a dear call", async () => {
@@ -435,7 +502,7 @@ test("history passes on the archive's earliest date when a date is before it, an
   const dear = stub((u) => (u.searchParams.get("quote") === "true" ? quote(900000) : [200, rawBoard(1)]));
   const refused = await call(await connect(dear.fetch), "history", { kind: "closing", date: "2026-11-17", sport: "soccer" });
   assert.equal(refused.body.error, "over_max_tokens");
-  assert.equal(dear.calls.length, 1);
+  assert.deepEqual(dear.calls.map((c) => c.url.pathname), ["/v2/events/state", "/v2/historical/closing"], "the free lookup and the quote");
 });
 
 test("bookmakers passes the region on, and regions lists the key's codes", async () => {

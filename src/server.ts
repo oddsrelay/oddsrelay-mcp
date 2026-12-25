@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { InsufficientTokensError, OddsRelay, OddsRelayError, OverBudgetError } from "oddsrelay";
-import type { Event, FetchLike, Page, RawEvent, Result, Sport, Tokens } from "oddsrelay";
+import type { FetchLike, Page, RawEvent, Result, Sport, Tokens } from "oddsrelay";
 import { z } from "zod";
 
 /** This package's version. package.json, server.json and manifest.json carry it too; tests keep them equal. */
@@ -15,13 +15,14 @@ const REPLY_BUDGET = 30_000;
 
 /** How long the rows a call paid for and did not show are kept: as long as the API's own cursors live. */
 const KEEP_MS = 5 * 60_000;
-const KEEP_CALLS = 3;
+const KEEP_CALLS = 10;
 
 const INSTRUCTIONS =
   "Read-only tools for the OddsRelay odds API. sports, events, bookmakers, regions, coverage and usage cost no " +
   "tokens. odds, raw_odds, event_odds and history spend tokens from the user's account: each asks the API for a " +
   "price first and refuses when that price is above max_tokens, so nothing is spent past that limit. Rows a call " +
-  "paid for and did not show cost nothing more: pass its next_cursor back as cursor within five minutes. Regions: " +
+  "paid for and did not show cost nothing more: pass its next_cursor back as cursor within five minutes. Market " +
+  "names differ from board to board: coverage lists each product's own. Regions: " +
   "raw_odds, event_odds, history and the lists serve every region the regions tool names; odds (the matched " +
   "boards) and exchange prices are for the UK & Ireland (region uk) only, so outside uk read prices with " +
   "raw_odds. Look up keys with sports and bookmakers in the same region before calling, name the markets and " +
@@ -35,6 +36,19 @@ const NO_KEY = {
     "chat. A new key: https://app.oddsrelay.io/signup",
 };
 
+/** Said with an empty reply: a market name that belongs to another board is no error to the API, it only finds nothing. */
+const NOTHING =
+  "No events with these filters, so nothing was spent. Market names differ from board to board: the total is over_under " +
+  "on raw and in history, totals on standard and dutching. coverage lists each product's own.";
+
+/** What brings each tool's price down, for a call refused over max_tokens. */
+const CHEAPER = {
+  odds: "On standard and dutching, name fewer bookmakers or markets; the other boards cost the same whatever you name.",
+  raw_odds: "Pass the ids of the events you want instead of a sport, or name fewer bookmakers and markets.",
+  event_odds: "Name fewer markets or bookmakers.",
+  history: "A page costs the same whatever you name, so narrower filters do not help.",
+};
+
 const READ_ONLY = { readOnlyHint: true, openWorldHint: true };
 // Not read-only to a client: each call spends the user's tokens, so clients that confirm such calls will ask first.
 const SPENDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
@@ -44,8 +58,9 @@ const BOARDS = ["standard", "2up", "dutching", "each-way", "extra-place", "bog"]
 /** Each history route's largest page. A page costs the same whatever it holds, so the largest is always asked for. */
 const HISTORY_PAGE = { snapshot: 250, closing: 50 } as const;
 
-// Every key the API hands out (sports, venues, markets) fits this; a comma never does, so one value stays one value.
-const key = z.string().regex(/^[a-z0-9_.-]+$/, "a lowercase key such as soccer or william_hill");
+// Every key the API hands out (sports, venues, markets) fits this, soccer_süper_lig too; a comma never does, so one
+// value stays one value. No \p{L} here: a client in another language may not be able to read the pattern.
+const key = z.string().regex(/^[^\s,A-Z]+$/, "a lowercase key such as soccer or william_hill");
 const keys = (max: number) => z.array(key).min(1).max(max);
 const region = key
   .optional()
@@ -71,7 +86,7 @@ const inPlay = z
   );
 const time = z.string().optional();
 const latest = time
-  .describe("Latest start time, ISO 8601. A date alone means the end of that day")
+  .describe("Latest start time, ISO 8601. A date alone means the end of that day (UTC)")
   .transform((t) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t}T23:59:59Z` : t));
 const cursor = z.string().optional().describe("next_cursor from the previous reply, with the same other arguments");
 const limit = (rows: string, byDefault: number, rest = "next_cursor reaches the rest") =>
@@ -103,19 +118,22 @@ export function createServer(options: ServerOptions = {}): McpServer {
 
   // A fresh client per call, so no ETag is sent and a repeat call never comes back as a 304 without data.
   // keyed false sends no key at all (an empty apiKey makes the client keyless).
-  async function run(work: (client: OddsRelay) => Promise<unknown>, keyed = true): Promise<CallToolResult> {
+  async function run(work: (client: OddsRelay) => Promise<unknown>, cheaper = "", keyed = true): Promise<CallToolResult> {
     if (keyed && !apiKey) return reply(NO_KEY, true);
     try {
       return reply(await work(new OddsRelay({ apiKey: keyed ? apiKey : "", fetch: options.fetch })));
     } catch (err) {
-      return reply(explain(err), true);
+      return reply(explain(err, cheaper), true);
     }
   }
 
   // What the last few calls bought and could not show whole, by what was asked. A first call always buys anew.
   const kept = new Map<string, Bought & { until: number }>();
 
-  /** What a call bought, from the cursor's row on. While the rows left over are kept, going on from them buys nothing. */
+  /**
+   * What a call bought, from the cursor's row on. While its rows are kept, going on from them buys nothing. Once they
+   * are gone, our cursor is refused: the board has moved on, so the same place in a new one could pass over events.
+   */
   async function sell(
     tool: string,
     { cursor, limit, max_tokens: _cap, ...filters }: { cursor?: string; limit: number; max_tokens: number },
@@ -124,17 +142,21 @@ export function createServer(options: ServerOptions = {}): McpServer {
   ): Promise<Record<string, unknown>> {
     const at = unpack(cursor);
     const id = JSON.stringify([tool, filters, at.api]);
-    const left = at.skip > 0 ? kept.get(id) : undefined;
-    const free = left !== undefined && Date.now() < left.until;
-    const got = free ? left : { ...(await buy(at.api)), until: Date.now() + KEEP_MS };
-    const out = page(got.rows, got.next, at, limit, noun);
-    kept.delete(id);
-    if (out.more) {
-      out.more += ". They are paid for, and kept five minutes from when they were read";
-      kept.set(id, got);
-      for (const oldest of kept.keys()) if (kept.size > KEEP_CALLS) kept.delete(oldest);
+    const held = cursor ? kept.get(id) : undefined;
+    const left = held && Date.now() < held.until ? held : undefined;
+    if (at.skip > 0 && !left) {
+      throw new Error(
+        "the rows this cursor goes on from are gone: they are kept five minutes, for the same other arguments. Nothing " +
+          "was spent. Call again without cursor to read the board as it is now, at a price of its own",
+      );
     }
-    return { ...got.about, ...out, tokens: free ? { cost: 0 } : got.tokens };
+    const got = left ?? { ...(await buy(at.api)), until: Date.now() + KEEP_MS };
+    const out = page(got.rows, got.next, at, limit, noun);
+    if (out.more) out.more += ". They are paid for, and kept five minutes from when they were read";
+    kept.delete(id);
+    if (out.more || cursor) kept.set(id, got);
+    for (const oldest of kept.keys()) if (kept.size > KEEP_CALLS) kept.delete(oldest);
+    return { ...(got.rows.length ? {} : { note: NOTHING }), ...got.about, ...out, tokens: left ? { cost: 0 } : got.tokens };
   }
 
   const server = new McpServer({ name: "oddsrelay", version: VERSION }, { instructions: INSTRUCTIONS });
@@ -173,8 +195,8 @@ export function createServer(options: ServerOptions = {}): McpServer {
     {
       title: "Events",
       description:
-        "Lists the events of one sport with their ids, for event_odds. Serves every region, one region code a " +
-        "call. Costs no tokens. Paged: pass next_cursor back as cursor.",
+        "Lists the events of one sport with their ids, for event_odds and raw_odds; status started marks those in " +
+        "play. Serves every region, one region code a call. Costs no tokens. Paged: pass next_cursor back as cursor.",
       inputSchema: {
         sport: key.describe("Which sport: tennis, or a competition key from the sports tool"),
         region,
@@ -260,7 +282,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
           rows: shown,
           ...(shown.length < rows.length ? { more } : {}),
         };
-      }, false),
+      }, "", false),
   );
 
   server.registerTool(
@@ -278,7 +300,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         sport: key.describe("Which sport: soccer, or a competition key from the sports tool such as soccer_english_premier_league"),
         bookmakers: keys(40).describe("Bookmaker keys from the bookmakers tool"),
         exchanges: keys(4).optional().describe("Exchange keys; left out, every exchange on the board"),
-        markets: keys(20).optional().describe("Market keys such as h2h; left out, every market on the board"),
+        markets: keys(20).optional().describe("Market keys such as h2h, or totals; coverage lists each board's own. Left out, every market"),
         commence_from: time.describe("Earliest start time, ISO 8601"),
         commence_to: latest,
         region,
@@ -304,7 +326,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
           };
           return bought(await c.odds(a.type, params, { maxTokens: a.max_tokens }));
         }),
-      ),
+      CHEAPER.odds),
   );
 
   server.registerTool(
@@ -313,8 +335,9 @@ export function createServer(options: ServerOptions = {}): McpServer {
       title: "Raw odds",
       description:
         "Reads the raw board: each bookmaker's own prices for the events of one sport, or for the events whose ids " +
-        "you pass. For one competition or a few events pass ids, listed at no cost by events: a competition's key " +
-        "costs as much as its whole sport. Serves every region: region takes one code, or several international " +
+        "you pass. For one competition, one day, what is in play or a few events, pass ids, listed at no cost by " +
+        "events: a competition's key, a time window or in_play alone costs as much as the whole sport. Serves every " +
+        "region: region takes one code, or several international " +
         "codes joined by commas (us,global) read as one board; uk is asked alone, and exchange prices are in uk " +
         "only. Name markets and bookmakers to keep the price down and the reply short. Spends tokens: priced first, " +
         "and refused when it would cost more than max_tokens. Paged: pass next_cursor back as cursor within five " +
@@ -325,7 +348,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         ids: keys(50).optional().describe("Event ids from the events tool, instead of sport"),
         region: regionList,
         bookmakers: keys(40).optional().describe("Only these bookmaker or exchange keys, from the bookmakers tool for the region"),
-        markets: keys(20).optional().describe("Only these market keys, such as h2h; coverage lists product raw's keys"),
+        markets: keys(20).optional().describe("Only these market keys, such as h2h or over_under; coverage lists product raw's keys"),
         in_play: inPlay,
         commence_from: time.describe("Earliest start time, ISO 8601"),
         commence_to: latest,
@@ -354,7 +377,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
           };
           return bought(await c.raw(params, { maxTokens: a.max_tokens }));
         }),
-      ),
+      CHEAPER.raw_odds),
   );
 
   server.registerTool(
@@ -368,14 +391,15 @@ export function createServer(options: ServerOptions = {}): McpServer {
         "16 November 2026, bookmakers only. A date outside the archive is refused with date_out_of_range and the " +
         "earliest or latest date it holds. A day is added the night after it ends, so read today's prices with " +
         "raw_odds. Spends tokens: priced first, and refused when it would cost more than max_tokens. Paged: each " +
-        "page holds up to 250 events of a snapshot or 50 of a closing day at one price, whatever limit is, and going " +
-        "on inside a page already read costs nothing: pass next_cursor back as cursor within five minutes.",
+        "page holds up to 250 events of a snapshot or 50 of a closing day at one price, whatever you name and " +
+        "whatever limit is, and going on inside a page already read costs nothing: pass next_cursor back as cursor " +
+        "within five minutes.",
       inputSchema: {
         kind: z.enum(["snapshot", "closing"]).describe("snapshot: the board at one time. closing: one day's opening and closing prices"),
         date: z.string().describe("snapshot: a time, ISO 8601, such as 2026-11-16T12:00:00Z. closing: a UTC day, YYYY-MM-DD"),
         sport: key.describe(
-          "Which sport: soccer, or the sport_key events carry. Past prices go by sport_key, not by competition key: a " +
-            "note names the other keys a competition's events are filed under",
+          "Which sport: soccer, or a competition key from the sports tool, not one marked shared. The other keys its " +
+            "events are filed under are read with it, and a note names them",
         ),
         region,
         bookmakers: keys(40).optional().describe("Only these bookmaker keys"),
@@ -389,11 +413,12 @@ export function createServer(options: ServerOptions = {}): McpServer {
       annotations: SPENDS,
     },
     (a) =>
-      run(async (c) => {
-        const out = await sell("history", a, "events", async (apiCursor) => {
+      run((c) =>
+        sell("history", a, "events", async (apiCursor) => {
+          const { others, own } = await pastEvents(c, a.sport, a.region, a.date);
           const params = {
             date: a.date,
-            sports: a.sport,
+            sports: [a.sport, ...others],
             region: a.region,
             bookmakers: a.bookmakers,
             exchanges: a.exchanges,
@@ -403,15 +428,15 @@ export function createServer(options: ServerOptions = {}): McpServer {
             cursor: apiCursor,
           };
           const price = { maxTokens: a.max_tokens };
-          return a.kind === "closing" ? bought(await c.closing(params, price)) : bought(await c.historyRaw(params, price));
-        });
-        const others = a.cursor ? [] : await otherNames(c, a.sport, a.region);
-        if (!others.length) return out;
-        const note =
-          `Past prices go by each event's sport_key, and events of ${a.sport} are filed under these keys too: ` +
-          `${others.join(", ")}. Each needs a call of its own, and other competitions can share a key: check the teams.`;
-        return { ...out, note };
-      }),
+          const got = a.kind === "closing" ? bought(await c.closing(params, price)) : bought(await c.historyRaw(params, price));
+          if (!others.length || !got.rows.length) return got;
+          const note =
+            `Past prices go by each event's sport_key. Events of ${a.sport} are filed under ${others.join(", ")} too, so ` +
+            "those were read with it, and other competitions' events under them left out. An event that starts more than " +
+            "a week after the date, or before 15 November 2026, could not be told apart: check its teams.";
+          return { ...got, about: { ...got.about, note }, rows: (got.rows as RawEvent[]).filter(own) };
+        }),
+      CHEAPER.history),
   );
 
   server.registerTool(
@@ -452,7 +477,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
           const { bookmakers, ...rest } = event;
           return { about: { ...about, ...rest }, rows: bookmakers, next: null, tokens };
         }),
-      ),
+      CHEAPER.event_odds),
   );
 
   server.registerTool(
@@ -490,7 +515,6 @@ function bought<T>(res: Result<Page<T>>): Bought {
 
 /** The client's types have no competition_key yet: null where a name belongs to several competitions. */
 type Competition = Sport & { competition_key?: string | null };
-type Fixture = Event & { competition_key?: string | null };
 
 /** A sport's own key, from the group its competitions are listed in: Ice Hockey is ice_hockey. */
 const sportOf = (row: Sport) => row.group.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -536,14 +560,30 @@ function findSports(rows: Competition[], search: string, limit: number): Record<
   };
 }
 
-/** The other sport keys a competition's events are filed under. A lookup that fails says nothing: the odds were read. */
-async function otherNames(c: OddsRelay, competition: string, region: string | undefined): Promise<string[]> {
+/** The first whole day on the API's list of past events. The archive itself is four weeks older in the UK & Ireland. */
+const LISTED_FROM = Date.UTC(2026, 10, 15);
+
+/**
+ * Past prices go by sport_key alone, and one league's events are filed under several. The free list of events in the
+ * week from `date` gives the other keys, and tells the league's own events from those that share a key with it.
+ */
+async function pastEvents(c: OddsRelay, sport: string, region: string | undefined, date: string) {
+  const plain = { others: [] as string[], own: (_: RawEvent) => true };
   try {
-    const events: Fixture[] = body(await c.events({ sport: competition, region })).data;
-    const names = events.filter((e) => e.competition_key === competition).map((e) => e.sport_key);
-    return [...new Set(names)].filter((name) => !name.startsWith(competition));
+    const start = Math.max(Date.parse(date), LISTED_FROM);
+    const iso = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
+    const from = iso(start);
+    const to = iso(start + 7 * 86_400_000 - 1000);
+    const states = ["scheduled", "started", "gone", "merged"];
+    const { data } = body(await c.eventsState({ sports: sport, region, states, commenceTimeFrom: from, commenceTimeTo: to }));
+    const others = [...new Set(data.flatMap((e) => e.sport_key ?? []))].filter((k) => !k.startsWith(sport)).sort();
+    // More keys than one call takes is a whole sport, not a competition.
+    if (others.length > 19) return plain;
+    const listed = new Set(data.map((e) => e.id));
+    const judged = (at: string) => at >= from && at <= to;
+    return { others, own: (e: RawEvent) => e.sport_key.startsWith(sport) || listed.has(e.id) || !judged(String(e.commence_time)) };
   } catch {
-    return [];
+    return plain; // The odds can still be read under the key as asked.
   }
 }
 
@@ -569,7 +609,9 @@ function shorten(row: unknown, room = REPLY_BUDGET): unknown {
   delete rest[part];
   const left = room - JSON.stringify(rest).length;
   const n = fit(all, all.length, left);
-  const more = `${all.length - n} more ${part} not shown, to keep the reply short: name the bookmakers and markets you want`;
+  const more =
+    `${all.length - n} more ${part} not shown, to keep the reply short: name the bookmakers and markets you want` +
+    (part === "bookmakers" ? ", or read this event with event_odds" : "");
   return { ...rest, [part]: all.slice(0, n).map((r) => shorten(r, left)), ...(n < all.length ? { more } : {}) };
 }
 
@@ -592,17 +634,17 @@ function page(all: unknown[], next: string | null, at: At, limit: number, noun: 
   const n = fit(rows, limit);
   const shown = { [noun]: rows.slice(0, n).map((r) => shorten(r)) };
   if (n === rows.length) return { ...shown, ...(next ? { next_cursor: next } : {}) };
-  return { ...shown, more: `${rows.length - n} more ${noun} not shown: pass next_cursor back as cursor`, next_cursor: `${at.skip + n}:${at.api ?? ""}` };
+  const more = `${rows.length - n} more ${noun}${next ? " of this page" : ""} not shown: pass next_cursor back as cursor`;
+  return { ...shown, more, next_cursor: `${at.skip + n}:${at.api ?? ""}` };
 }
 
-function explain(err: unknown): Record<string, unknown> {
+function explain(err: unknown, cheaper: string): Record<string, unknown> {
   if (err instanceof OverBudgetError) {
     return {
       error: "over_max_tokens",
       message:
         `This call is priced at ${err.quote.cost} tokens, above max_tokens ${err.maxTokens}, so it was not made and ` +
-        "nothing was spent. Narrow the filters (raw_odds costs least by event ids), or ask the user before calling again " +
-        "with a higher max_tokens.",
+        `nothing was spent. ${cheaper} Ask the user before calling again with a higher max_tokens.`,
       cost: err.quote.cost,
       max_tokens: err.maxTokens,
       remaining: err.quote.remaining,
