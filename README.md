@@ -206,8 +206,8 @@ for a competition by the key `sports` gives: `history` finds the names its event
 shows that competition's events first. Other leagues' events that came with them follow if you read on, each with its own
 `competition_key`, and an event filed under none has null there. The API's filing can be wrong, and a competition can
 have two keys, so a note says whose the others are, and which competitions the API lists then under names that were not
-read. A closing day on which the competition has no event is not bought where the API's list of past events, which begins
-on 15 November 2026, has a game of it from the week before to eight weeks after.
+read. From 15 November 2026 on, where the API's list of past events begins, a closing day on which the competition has no
+event is not bought, if that list has a game of it from the week before to eight weeks after.
 
 ## The token cap
 

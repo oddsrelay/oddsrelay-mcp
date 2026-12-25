@@ -16,18 +16,19 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
 - `odds` and `event_odds` take `cursor`, so every event of a board and every bookmaker of one event can be reached. Before,
   one long race hid the races after it.
 - `event_odds` pays only for the `bookmakers` and `markets` you name. One match at match odds went from 292 tokens to 27.
-  A list of winners, such as a golf tournament's, can cost a little more with its market named than without. It now always
-  answers for an event in play, and `in_play` is gone.
+  A list of winners, such as a golf tournament's, can cost more with its market named than without. A bookmaker or market
+  that the event's region does not have is refused by name, at no cost, and an event that is not on the board gives a
+  note, not an error. It now always answers for an event in play, and `in_play` is gone.
 - `raw_odds` takes `ids`, the events you want, in place of a sport. A competition's key, a time window or `in_play` alone
   costs as much as the whole sport; the Premier League's match odds by the ids of its events cost about an eighth of that.
 - `sports` takes `search` and finds a competition by the words of its name. Without it, the tool lists the sports. It
   marks a name that several competitions share.
 - `history` finds a competition's events under the keys bookmakers file them under and reads them in one call, the
   competition's own first, then the others that came with them. La Liga's games sit under a key that is not the league's
-  own. An event filed under no competition has `competition_key` null, and one joined with another has `merged_into`. A
-  closing day without a game of the competition is not bought where the free list of past events, which begins on 15
-  November 2026, has a game of it from the week before to eight weeks after. A key that list cannot place is read as
-  given. A note says so each time, and names a second key where that list shows one.
+  own. An event filed under no competition has `competition_key` null, and one joined with another has `merged_into`. From
+  15 November 2026 on, where the free list of past events begins, a closing day without a game of the competition is not
+  bought, if that list has a game of it from the week before to eight weeks after. A key that list cannot place is read
+  as given. A note says so each time, and names a second key where that list shows one.
 - One event or bookmaker too long for a reply comes in parts, each saying which it is, so all that a call paid for can be
   read.
 - An empty reply says that market names differ from board to board, and a refusal over `max_tokens` says what lowers that
