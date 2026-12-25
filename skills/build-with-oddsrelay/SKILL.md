@@ -102,7 +102,8 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
     [event.id, market.key.replace(/(corners|cards)_over/, "over"), o.team, o.description, o.side ?? o.name, o.point, o.unit].join("|");
   ```
 
-  At a .5 line `asian_over_under` and `asian_handicap` are the same bets as `over_under` and `handicap`.
+  Before the start, at a .5 line `asian_over_under` and `asian_handicap` are the same bets as `over_under` and
+  `handicap`. In play most bookmakers settle an Asian handicap on the goals after the bet: keep it apart there.
 
 - An exchange on raw (`betfair_exchange`, `smarkets`, `matchbook`) has its back price under the market's key and its lay
   price under the same key with `_lay`, such as `h2h_lay`: an outcome there has `lay_price`, no `price`, and the stake
@@ -140,12 +141,17 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
   `/v2/events/state?sports=soccer_esp_la_liga_primera&states=started&commenceTimeFrom=<from>&commenceTimeTo=<to>`, from 15
   November 2026, at most 7 days a call, following `meta.next_cursor`. That list holds other leagues' games too: keep those
   whose `competition_key` is the league's. Ask for every `sport_key` they have in one call (up to 20, for one price), and
-  keep the rows whose `id` is one of theirs, or one of their `previous_ids`: a game can come under an old id, or under both.
-  The list can hold a moved game under its old day too: the prices are under the day it was played.
+  keep the rows whose `id` is one of theirs, or one of their `previous_ids`: a game can come under an old id, or under
+  both. Compare the teams before you join two rows as one game, as a few are joined by mistake. The list can hold a moved
+  game under its old day too: the prices are under the day it was played.
+- A snapshot holds games up to about eight weeks ahead, so list that many weeks from its time, with
+  `states=scheduled,started,gone,merged`. For a day before 15 November 2026 take the keys from the eight weeks after that,
+  and tell the games apart by their teams.
 - An outcome has its `name`, as that bookmaker writes it, and no `side`, `point`, `team` or `unit`.
 - On `/v2/historical/closing`, `open_price` is the price at 00:00 UTC on the day, or when first seen after that. Where
   `close_price` is null the price was first seen after the start, so its `open_price` is an in-play one: leave it out. A
-  price taken down before the start still has a `close_price`: compare `last_seen` with `commence_time`.
+  price taken down before the start still has a `close_price`: compare `last_seen` with `commence_time`. An exchange's
+  `_lay` market has its prices in `open_lay_price` and `close_lay_price`, and null in the other two.
 - A key nothing matches is not refused: the reply is empty. A busy day can take a minute or more to answer, and the Python
   client gives up after 30 seconds: `OddsRelay(timeout=180)`.
 

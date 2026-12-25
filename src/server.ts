@@ -128,7 +128,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
   }
 
   // What the last few calls bought, by what was asked: the promise of it, so a call still under way counts.
-  const kept = new Map<string, { until: number; got: Promise<Bought> }>();
+  const kept = new Map<string, Kept>();
 
   /**
    * What a call bought, from the cursor's row on. While its rows are kept, going on from them buys nothing. Once they
@@ -137,33 +137,51 @@ export function createServer(options: ServerOptions = {}): McpServer {
    */
   async function sell(
     tool: string,
-    { cursor, limit, max_tokens: _cap, ...filters }: { cursor?: string; limit: number; max_tokens: number },
+    args: { cursor?: string; limit: number; max_tokens: number },
     noun: string,
     buy: (apiCursor: string | undefined) => Promise<Bought>,
   ): Promise<Record<string, unknown>> {
+    const { cursor, limit, max_tokens: _cap, ...filters } = args;
     const at = unpack(cursor);
     const past = tool === "history";
     const id = JSON.stringify([tool, filters, at.api]);
-    const held = cursor || past ? kept.get(id) : undefined;
+    const before = kept.get(id);
+    const held = cursor || past ? before : undefined;
     const left = held && (Date.now() < held.until || (past && at.skip > 0)) ? held : undefined;
     if (at.skip > 0 && !left) {
       throw new Error(
-        "the rows this cursor goes on from are gone: they are kept five minutes, for the same other arguments. Nothing " +
-          "was spent. Call again without cursor to read the board as it is now, at a price of its own",
+        "the rows this cursor goes on from are gone: a live board's are kept five minutes, those of the last ten lists " +
+          "alone, and for the same other arguments. Nothing was spent. Call again without cursor to read the board as it " +
+          "is now, at a price of its own",
       );
     }
-    const sold = left ?? { until: Date.now() + KEEP_MS, got: buy(at.api).then((b) => ({ ...b, rows: b.rows.flatMap(parts) })) };
+    const sold: Kept = left ?? { until: Date.now() + KEEP_MS, got: buy(at.api).then((b) => ({ ...b, rows: b.rows.flatMap(parts) })) };
     kept.delete(id);
     kept.set(id, sold);
-    for (const oldest of kept.keys()) if (kept.size > KEEP_CALLS) kept.delete(oldest);
-    const drop = () => void (kept.get(id) === sold && kept.delete(id));
-    const got = await sold.got.catch((err) => {
-      drop();
+    // A list shown to its end goes first, then the one left alone the longest.
+    if (kept.size > KEEP_CALLS) kept.delete(([...kept].find(([, k]) => k.shown) ?? [...kept][0]!)[0]);
+    let got: Bought;
+    try {
+      got = await sold.got;
+    } catch (err) {
+      if (kept.get(id) === sold) {
+        kept.delete(id);
+        // Nothing was bought, so what the same question bought before is still there to read.
+        if (before && before !== sold) kept.set(id, before);
+      }
+      // It was another call's purchase, refused by that call's cap: this one has its own.
+      if (left) return sell(tool, args, noun, buy);
       throw err;
-    });
+    }
     const out = page(got.rows, got.next, at, limit, noun);
-    if (out.more) out.more += ". They are paid for, and kept five minutes from when they were asked for";
-    else if (!cursor && !past) drop();
+    sold.shown = !out.more;
+    if (out.more) {
+      out.more += past ? ". They are paid for, and stay here to read" : ". They are paid for, and kept five minutes from when they were asked for";
+      if (got.next) {
+        out.more += ". next_page is the cursor to the page after this one, at a price of its own, and dies in five minutes: if that page is wanted too, pass it first and read both afterwards";
+        out.next_page = got.next;
+      }
+    } else if (!cursor && !past && kept.get(id) === sold) kept.delete(id);
     // The API's cursor to a next page dies in five minutes, so a first page that has one is worth buying again by then.
     if (past && !got.next) sold.until = Infinity;
     return { ...(got.rows.length ? {} : { note: NOTHING }), ...got.about, ...out, tokens: left ? { cost: 0 } : got.tokens };
@@ -402,8 +420,9 @@ export function createServer(options: ServerOptions = {}): McpServer {
         "earliest or latest date it holds. A day is added the night after it ends, so read today's prices with " +
         "raw_odds. Spends tokens: priced first, and refused when it would cost more than max_tokens. Paged: each " +
         "page holds up to 250 events of a snapshot or 50 of a closing day at one price, whatever you name and " +
-        "whatever limit is, and going on inside a page already read costs nothing: pass next_cursor back as cursor " +
-        "within five minutes. A game can come twice, under an id it had before and under the one it has now.",
+        "whatever limit is, and going on inside a page already bought costs nothing: pass next_cursor back as cursor. " +
+        "next_page is the cursor to the page after it, and dies in five minutes: pass it before reading a long page to " +
+        "its end. A game can come twice, under an id it had before and under the one it has now.",
       inputSchema: {
         kind: z.enum(["snapshot", "closing"]).describe("snapshot: the board at one time. closing: one day's opening and closing prices"),
         date: z.string().describe("snapshot: a time, ISO 8601, such as 2026-11-16T12:00:00Z. closing: a UTC day, YYYY-MM-DD"),
@@ -425,10 +444,10 @@ export function createServer(options: ServerOptions = {}): McpServer {
     (a) =>
       run((c) =>
         sell("history", a, "events", async (apiCursor) => {
-          const { others, pick, note } = await pastEvents(c, a.sport, a.region, a.date);
+          const past = await pastKeys(c, a.sport, a.region, a.date);
           const params = {
             date: a.date,
-            sports: [a.sport, ...others],
+            sports: past.sports,
             region: a.region,
             bookmakers: a.bookmakers,
             exchanges: a.exchanges,
@@ -439,8 +458,11 @@ export function createServer(options: ServerOptions = {}): McpServer {
           };
           const price = { maxTokens: a.max_tokens };
           const got = a.kind === "closing" ? bought(await c.closing(params, price)) : bought(await c.historyRaw(params, price));
-          if (!got.rows.length) return { ...got, about: { ...got.about, note: `${NOTHING} A day is added the night after it ends.` } };
-          return { ...got, about: { ...got.about, note }, rows: pick(got.rows as RawEvent[]) };
+          const say = (...said: (string | undefined)[]) => ({ ...got.about, note: said.filter(Boolean).join(" ") || undefined });
+          if (!got.rows.length) return { ...got, about: say(NOTHING, "A day is added the night after it ends.", past.note) };
+          if (!past.competition) return { ...got, about: say(past.note) };
+          const { rows, note } = await ownEvents(c, past.competition, a.region, got.rows as RawEvent[]);
+          return { ...got, about: say(past.note, note), rows };
         }),
       CHEAPER.history),
   );
@@ -513,6 +535,13 @@ interface Bought {
   tokens: { cost: number | undefined; remaining: Tokens["remaining"] };
 }
 
+/** What one call bought, and whether a reply has shown it to its end. */
+interface Kept {
+  until: number;
+  got: Promise<Bought>;
+  shown?: boolean;
+}
+
 function bought<T>(res: Result<Page<T>>): Bought {
   const { meta, data } = body(res);
   const { next_cursor: next, ...rest } = meta;
@@ -568,70 +597,113 @@ function findSports(rows: Competition[], search: string, limit: number): Record<
 
 /** The first whole day on the API's list of past events. The archive itself is four weeks older in the UK & Ireland. */
 const LISTED_FROM = Date.UTC(2026, 10, 15);
+const WEEK = 7 * 86_400_000;
 
 /** A past event as the API lists it. The client's types have no competition_key yet. */
 type Listed = EventState & { competition_key?: string | null };
 
-/** The keys to ask for besides the competition's own, its own rows out of a page of past prices, and what to say. */
+/** What to ask the archive for, and what to say about it. */
 interface Past {
-  others: string[];
-  pick: (page: RawEvent[]) => object[];
+  sports: string[];
+  /** The one whose events alone are wanted: none for a whole sport, or for a name several competitions share. */
+  competition?: string;
   note?: string;
 }
 
 /**
- * Past prices go by sport_key alone: one competition's events are filed under several, and other competitions' events
- * under the same ones. The free list of events in the week from `date` says whose each is. A whole sport is no event's
+ * Past prices go by sport_key alone, and one competition's events are filed under several. The free list of events says
+ * which: eight weeks of it from `date`, as a board holds games about that far ahead. A whole sport is no event's
  * competition, so it is read as asked.
  */
-async function pastEvents(c: OddsRelay, sport: string, region: string | undefined, date: string): Promise<Past> {
-  const alone: Past = { others: [], pick: (page) => page };
+async function pastKeys(c: OddsRelay, sport: string, region: string | undefined, date: string): Promise<Past> {
+  const listed: Listed[] = [];
+  const own = () => listed.filter((e) => e.competition_key === sport);
+  // With no zone the API reads a time as UTC, and JavaScript as this computer's own. A bad date is the API's to refuse.
+  const start = Math.max(Date.parse(/T[\d:.]+$/.test(date) ? `${date}Z` : date) || 0, LISTED_FROM);
+  const iso = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
+  const states = ["scheduled", "started", "gone", "merged"];
   try {
-    // With no zone the API reads a time as UTC, and JavaScript as this computer's own.
-    const start = Math.max(Date.parse(/T[\d:.]+$/.test(date) ? `${date}Z` : date), LISTED_FROM);
-    const iso = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
-    const [commenceTimeFrom, commenceTimeTo] = [iso(start), iso(start + 7 * 86_400_000 - 1000)];
-    const states = ["scheduled", "started", "gone", "merged"];
-    const listed = new Map<string, Listed>();
-    let mine: Listed[];
-    let cursor: string | undefined;
-    do {
-      const { meta, data } = body(await c.eventsState({ sports: sport, region, states, commenceTimeFrom, commenceTimeTo, cursor }));
-      for (const e of data) listed.set(e.id, e);
-      mine = [...listed.values()].filter((e) => e.competition_key === sport);
-      if (!mine.length) return alone;
-      cursor = meta.next_cursor ?? undefined;
-    } while (cursor);
-    const others = [...new Set(mine.flatMap((e) => e.sport_key ?? []))].filter((k) => !k.startsWith(sport)).sort();
-    if (others.length > 19) throw new Error("more keys than one call takes");
-    return {
-      others,
-      pick: (page) =>
-        page.flatMap((e) => {
-          // An event merged into another goes by that one: by its competition, and once where the page holds both.
-          const first = listed.get(e.id);
-          const now = listed.get(first?.merged_into ?? "") ?? first;
-          const merged_into = now && now.id !== e.id ? now.id : undefined;
-          if (merged_into && page.some((other) => other.id === merged_into)) return [];
-          const whose = now?.competition_key ?? (e as { competition_key?: string | null }).competition_key;
-          const at = String(e.commence_time);
-          const unlisted = at < commenceTimeFrom || at > commenceTimeTo;
-          const own = whose ? whose === sport : e.sport_key.startsWith(sport) || unlisted;
-          return own ? [merged_into ? { merged_into, ...e } : e] : [];
-        }),
-      note:
-        "Past prices go by each event's sport_key. " +
-        (others.length ? `This competition's events are filed under ${others.join(", ")} too, so those were read with it. ` : "") +
-        "Other competitions' events were left out. One that starts more than a week after the date, or before 15 November " +
-        "2026, can be another competition's: check its teams. merged_into is the id an event has now: where that id is " +
-        "here too, it is one game twice.",
-    };
-  } catch {
-    const note =
-      `The free list that tells competitions apart could not be used, so this is what is filed under ${sport} alone. For a ` +
-      "competition, some of its events can be missing and others' among these: check the teams.";
-    return { ...alone, note };
+    for (let from = start; from < start + 8 * WEEK; from += WEEK) {
+      const week = { commenceTimeFrom: iso(from), commenceTimeTo: iso(from + WEEK - 1000) };
+      let cursor: string | undefined;
+      do {
+        const { meta, data } = body(await c.eventsState({ sports: sport, region, states, ...week, cursor }));
+        listed.push(...data);
+        cursor = meta.next_cursor ?? undefined;
+        // A page full of other competitions' events: this is a whole sport.
+        if (cursor && !own().length) return { sports: [sport] };
+      } while (cursor);
+    }
+  } catch (err) {
+    // The archive can hold a key the list has never known. Any other refusal ends the call, before anything is bought.
+    if (!(err instanceof OddsRelayError && err.code === "unknown_sport")) throw err;
   }
+
+  if (!own().length) {
+    const whose = byCount(listed.flatMap((e) => (e.sport_key === sport && e.competition_key) || []));
+    if (whose[0] && whose.length === 1) {
+      const past = await pastKeys(c, whose[0], region, date);
+      return { ...past, note: `${sport} is one of the names of ${whose[0]}, so that competition was read. ${past.note ?? ""}`.trim() };
+    }
+    const what = whose.length ? `a name ${whose.length} competitions share, such as ${whose.slice(0, 5).join(", ")}` : "no competition's own key";
+    return {
+      sports: [sport],
+      note: `${sport} is ${what}, so this is all that is filed under a key that begins with it. The sports tool finds a competition's own key.`,
+    };
+  }
+
+  // A key that begins with another is read with it. A call takes 20, so the ones with the most events go first.
+  const keys = byCount(own().flatMap((e) => e.sport_key ?? []));
+  const others = keys.filter((k) => k !== sport && ![sport, ...keys].some((o) => o !== k && k.startsWith(o)));
+  const read = others.slice(0, 19).sort();
+  const missing = others.slice(19);
+  return {
+    sports: [sport, ...read],
+    competition: sport,
+    note: others.length
+      ? `Past prices go by each event's sport_key, and this competition's events are filed under ${read.join(", ")} too: those were read with it.` +
+        (missing.length ? ` It has ${others.length} other keys and a call takes 19, so events filed under ${missing.join(", ")} are missing.` : "")
+      : undefined,
+  };
+}
+
+/** A page of past prices without the events the API files under another competition, and what to say of the others. */
+async function ownEvents(c: OddsRelay, competition: string, region: string | undefined, page: RawEvent[]): Promise<{ rows: object[]; note: string }> {
+  const listed = new Map<string, Listed>();
+  try {
+    for (let i = 0; i < page.length; i += 50) {
+      const eventIds = page.slice(i, i + 50).map((e) => e.id);
+      for (const e of body(await c.eventsState({ region, eventIds })).data) listed.set(e.id, e);
+    }
+  } catch {
+    return {
+      rows: page,
+      note: "The free list that tells competitions apart could not be read after this was bought, so nothing was left out: check the teams.",
+    };
+  }
+  const rows = page.flatMap((e) => {
+    const { merged_into, competition_key } = listed.get(e.id) ?? {};
+    const named = [competition_key, listed.get(merged_into ?? "")?.competition_key, (e as { competition_key?: string | null }).competition_key].filter(Boolean);
+    if (named.length && !named.includes(competition)) return [];
+    return [{ ...(merged_into ? { merged_into } : {}), ...e, competition_key: named.length ? competition : null }];
+  });
+  const left = page.length - rows.length;
+  const note = [
+    left && `${left} event${left > 1 ? "s" : ""} of this page that the API files under other competitions ${left > 1 ? "were" : "was"} left out.`,
+    rows.some((r) => !r.competition_key) &&
+      "competition_key null: the API files that event under no competition, or its list, which begins on 15 November 2026, does not hold it. It can be another competition's, or a game that was moved.",
+    rows.some((r) => "merged_into" in r) &&
+      "merged_into: the id the API has joined that event with. It should be the same game twice, unless the teams differ.",
+    "The API's filing can be wrong: check the teams.",
+  ];
+  return { rows, note: note.filter(Boolean).join(" ") };
+}
+
+/** The different values of a list, the most frequent first. */
+function byCount(list: string[]): string[] {
+  const count = new Map<string, number>();
+  for (const v of list) count.set(v, (count.get(v) ?? 0) + 1);
+  return [...count.keys()].sort((x, y) => count.get(y)! - count.get(x)!);
 }
 
 /** How many of the first `limit` rows fit in `room` characters: always at least one when there are any. */

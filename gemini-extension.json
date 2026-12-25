@@ -1,7 +1,7 @@
 {
   "name": "oddsrelay",
   "version": "0.3.0",
-  "description": "Read-only MCP server for OddsRelay odds data, with a token cap on every call that spends tokens.",
+  "description": "Sports betting odds from bookmakers and exchanges: pre-match, in-play and historical. Read-only.",
   "mcpServers": {
     "oddsrelay": {
       "command": "npx",

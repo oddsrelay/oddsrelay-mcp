@@ -1,9 +1,15 @@
 # oddsrelay-mcp
 
-An MCP server that gives an AI assistant read access to OddsRelay: each bookmaker's own prices (the raw board) and
-historical odds for the UK & Ireland and every other region OddsRelay serves, in-play prices included, the UK & Ireland
-matched boards, the prices for one event, and the sport, event, bookmaker, region and coverage lists behind them. It
-is read-only, and every call that spends tokens is priced first and refused above a per-call cap (`max_tokens`). The
+Sports betting odds for AI assistants and code editors. This MCP server gives an assistant read access to the OddsRelay
+odds API: each bookmaker's own prices (a sportsbook's, in the US) and historical odds for the UK & Ireland and every
+other region OddsRelay serves, in-play prices included, the UK & Ireland matched boards, the prices for one event, and
+the sport, event, bookmaker, region and coverage lists behind them.
+
+Ask it for betting odds in a chat, or let it look them up while your editor writes the code: an odds comparison screen,
+an arbitrage finder, an oddsmatcher for matched betting, a horse racing board, or a model on past football, tennis or
+NBA prices.
+
+It is read-only, and every call that spends tokens is priced first and refused above a per-call cap (`max_tokens`). The
 assistant is told to ask you before raising it.
 
 It works with Claude Desktop, Claude Code, Cursor (now Grok Build), Kiro and any other client that starts MCP servers
@@ -194,8 +200,9 @@ leaves them out), and each other region, bookmakers only, from 16 November 2026.
 refused with `date_out_of_range` and the earliest date it holds. A day is added the night after it ends, so today's
 prices come from `raw_odds`. Bookmakers file one league under several names, some of them shared with other leagues, and
 past prices go by those: ask for a competition by the key `sports` gives, and `history` reads its events under all of
-them, for the same price, and leaves the other leagues' out. The server does not wrap one event's price changes or the
-bulk history files: the [docs](https://oddsrelay.io/docs) cover those.
+them, for the same price, and leaves out those the API files under another league. That filing can be wrong, so a note
+says how many were left out, and an event filed under none is shown with `competition_key` null. The server does not wrap
+one event's price changes or the bulk history files: the [docs](https://oddsrelay.io/docs) cover those.
 
 ## The token cap
 
@@ -214,8 +221,9 @@ competition's key, a time window or `in_play`, each costs as much as the whole s
 What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`
 costs nothing. After that the cursor is refused, at no cost: the board has moved on, so ask again without it. Past prices
 do not move, so a page of `history` can be read on for longer, and the same question asked again within five minutes, as
-by an assistant that stopped waiting for a slow answer, is not paid for twice. Every reply from these four tools carries
-`tokens`: what the call cost and what is left.
+by an assistant that stopped waiting for a slow answer, is not paid for twice. `next_page` is the cursor to the page after
+a long one. The API takes it for five minutes only, so an assistant that wants both pages asks for it first. Every reply
+from these four tools carries `tokens`: what the call cost and what is left.
 
 All four only read, but their MCP annotations mark them as calls with a cost rather than read-only, so a client
 that asks before such calls will ask you each time. `event_odds` reads the raw board, so it needs a key that can read raw odds.

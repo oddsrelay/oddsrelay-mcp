@@ -73,7 +73,9 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   List the league's games first, free, with `GET /v2/events/state?sports=<its competition key>&states=started`,
   `commenceTimeFrom` and `commenceTimeTo` (at most 7 days apart, from 15 November 2026), and take those whose
   `competition_key` is that key: the list holds others too. Ask for every `sport_key` they have in one call and keep the
-  events whose `id` is one of theirs, or one of their `previous_ids`. The MCP server's `history` does this by itself.
+  events whose `id` is one of theirs, or one of their `previous_ids`. For a snapshot, or a day before 15 November 2026,
+  list the eight weeks after it, with `states=scheduled,started,gone,merged`. The MCP server's `history` does all this by
+  itself.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,
