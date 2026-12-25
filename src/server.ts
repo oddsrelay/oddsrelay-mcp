@@ -484,7 +484,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         date: z.string().describe("snapshot: a time, ISO 8601, such as 2026-11-16T12:00:00Z. closing: a UTC day, YYYY-MM-DD"),
         sport: key.describe(
           "Which sport: soccer, or a competition key from the sports tool; one marked shared only when there is no other, " +
-            "as it can bring several competitions. The other keys its events are filed under are read with it, and a note names them",
+            "as it can bring several competitions. Two keys with one title can be one league: ask for both. The other keys its events are filed under are read with it, and a note names them",
         ),
         region,
         bookmakers: keys(40).optional().describe("Only these bookmaker keys"),
@@ -709,14 +709,18 @@ async function pastKeys(c: OddsRelay, kind: "snapshot" | "closing", sport: strin
   const named = () => byCount(listed().flatMap((e) => (e.sport_key === sport && e.competition_key) || []));
   // Where a competition has two keys, the games of the other can stand under names that were not read.
   const notRead = (read: string[]) => {
-    const then = listed().filter((e) => sameDay(e) && !e.merged_into && e.competition_key !== sport && !read.some((k) => e.sport_key?.startsWith(k)));
+    const then = listed().filter((e) => near(e) && !e.merged_into && e.competition_key !== sport && !read.some((k) => e.sport_key?.startsWith(k)));
     const whose = byCount(then.flatMap((e) => e.competition_key ?? []));
-    const when = kind === "closing" ? "that day" : "in the 24 hours from then";
+    const when = kind === "closing" ? "that day" : "from 4 hours before then to 24 after";
     return whose.length ? `Not read here, and listed ${when} under names this competition goes by: ${names(whose)}. One competition can have two keys: if one of these is it, ask for it too.` : "";
   };
   // With no zone the API reads a time as UTC, and JavaScript as this computer's own. A bad date is the API's to refuse.
   const at = Date.parse(/T[\d:.]+$/.test(date) ? `${date}Z` : date);
-  const sameDay = (e: Listed) => Math.floor((Date.parse(String(e.commence_time)) - at) / DAY) === 0;
+  // On the closing day, or for a snapshot under way at that time or within a day of it.
+  const near = (e: Listed) => {
+    const after = Date.parse(String(e.commence_time)) - at;
+    return after < DAY && after >= (kind === "closing" ? 0 : -DAY / 6);
+  };
   const iso = (ms: number) => `${new Date(ms).toISOString().slice(0, 19)}Z`;
   const day = kind === "closing" && at >= LISTED_FROM;
   const spans: ([number, number] | undefined)[] = day ? [[at, at + DAY]] : [];
@@ -736,7 +740,9 @@ async function pastKeys(c: OddsRelay, kind: "snapshot" | "closing", sport: strin
         // A page full of others' events: by the very name, it says whose that is. By names that begin with it, it is a whole sport.
         if (cursor && !own().length) {
           if (named().length) break reading;
-          if (data.some((e) => e.sport_key?.startsWith(sport))) return { sports: [sport] };
+          // A name of two words can be a guess at a competition too, so it says what is read.
+          const guess = sport.includes("_") ? `Read as given: all that is filed under a key that begins with ${sport}.` : undefined;
+          if (data.some((e) => e.sport_key?.startsWith(sport))) return { sports: [sport], note: guess };
         }
       } while (cursor);
       if (day && i === 0 && own().length) break;
@@ -761,7 +767,7 @@ async function pastKeys(c: OddsRelay, kind: "snapshot" | "closing", sport: strin
   }
 
   // Where the list has none of its games in those weeks, it may not reach back that far: the archive is asked.
-  if (day && !own().some(sameDay) && own().some((e) => Date.parse(String(e.commence_time)) < start + 9 * WEEK)) {
+  if (day && !own().some(near) && own().some((e) => Date.parse(String(e.commence_time)) < start + 9 * WEEK)) {
     return { sports: [], competition: sport, note: `The API lists no event of ${sport} on that day, so nothing was bought. ${notRead([])}`.trim() };
   }
 

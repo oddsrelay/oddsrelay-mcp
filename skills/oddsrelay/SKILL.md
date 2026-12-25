@@ -73,11 +73,12 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   List the day's games first, free, with `/v2/events/state?sports=<competition_key>&states=started,merged`,
   `commenceTimeFrom` and `commenceTimeTo` (at most 7 days apart, from 15 November 2026). The list holds other leagues'
   games too: take those whose `competition_key` is the league's, and look whether it has a second one, as the NBA had
-  outside the UK & Ireland in December 2026. Ask for every `sport_key` they have in one call and keep the events whose
-  `id` is one of theirs, or one of their `previous_ids`. For a snapshot, or a day before 15 November 2026, list week by
-  week from the week before it to today, eight weeks on at most, with `states=scheduled,started,gone,merged`, then once
-  with `states=scheduled` and no times for the games still to come. The MCP server's `history` does this by itself, and
-  names what may be the league's second key, for you to ask for too.
+  outside the UK & Ireland in December 2026: in `/v2/sports` two keys with one title can be one league. Ask for every
+  `sport_key` they have in one call and keep the events whose `id` is one of theirs, or one of their `previous_ids`. For
+  a snapshot, or a day before 15 November 2026, list week by week from the week before it to today, eight weeks on at
+  most, with `states=scheduled,started,gone,merged`, then once with `states=scheduled` and no times for the games still
+  to come. The MCP server's `history` does this by itself, and where the list shows what may be a second key, names it
+  for you to ask for too.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,

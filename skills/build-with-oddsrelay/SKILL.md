@@ -143,10 +143,11 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
   from 15 November 2026, at most 7 days a call, following `meta.next_cursor`. That list holds other leagues' games too:
   keep those whose `competition_key` is the league's. Look at the other competition keys in it as well: a league can
   have two, as the NBA had outside the UK & Ireland in December 2026 (`basketball_usa_nba_competition` on some days,
-  `basketball_usa_nba` on others). Ask for every `sport_key` they have in one call (up to 20, for one price), and keep
-  the rows whose `id` is one of theirs, or one of their `previous_ids`: a game can come under an old id, or under both.
-  Compare the teams before you join two rows as one game, as a few are joined by mistake. The list can hold a moved game
-  under its old day too: the prices are under the day it was played.
+  `basketball_usa_nba` on others): in `/v2/sports` two keys with one title can be one league. Ask for every `sport_key`
+  they have in one call (up to 20, for one price), and keep the rows whose `id` is one of theirs, or one of their
+  `previous_ids`: a game can come under an old id, or under both. Compare the teams before you join two rows as one
+  game, as a few are joined by mistake. The list can hold a moved game under its old day too: the prices are under the
+  day it was played.
 - A snapshot holds the games in play at that time and some that are months away. So list week by week from the week before
   it to today, eight weeks on at most, with `states=scheduled,started,gone,merged`, then once with `states=scheduled` and no
   times, which lists all that is still to come. For a day before 15 November 2026 do the same from 15 November on, and

@@ -614,7 +614,8 @@ test("history reads a whole sport as asked, and a competition with more keys tha
 
   const race = archive(Array.from({ length: 5 }, (_, i) => listing(`r${i}`, "horse_racing", null)));
   const races = await call(await connect(race.fetch), "history", { ...args, sport: "horse_racing" });
-  assert.deepEqual([races.body.note, race.asked(), race.calls.length], [undefined, "horse_racing", 3]);
+  assert.deepEqual([race.asked(), race.calls.length], ["horse_racing", 3]);
+  assert.match(races.body.note, /^Read as given.* begins with horse_racing\.$/, "two words can be a guess at a competition");
 
   // Names with more events than a page of the list holds: a league's everyday one, and one a small league shares.
   const busy = archive([1, 2, 3].map((i) => listing(`b${i}`, "soccer_primera", "soccer_primera_femenina")).concat(listing("own", "soccer_primera", LIGA), listing("u", "soccer_liga_f", "soccer_primera_femenina")));
@@ -864,7 +865,7 @@ test("a closing day is read under that day's names alone, and nothing is bought 
   clock(t, "2026-12-25T12:00:00Z");
   const NBA = "basketball_usa_nba_competition", TWIN = "basketball_usa_nba";
   const listed = [
-    listing("a", "basketball_nba", NBA), listing("college", "basketball_ncaa", NBA, "2026-12-29T19:00:00Z"),
+    listing("a", "basketball_nba", NBA), listing("college", "basketball_ncaa", NBA, "2026-12-29T19:00:00Z"), listing("eve", "basketball_nba", NBA, "2026-12-17T23:00:00Z"),
     listing("t", "basketball_nba", TWIN, "2026-12-18T19:00:00Z"), listing("u", "basketball_nba", TWIN, "2026-12-18T21:00:00Z"),
   ].map((e) => ({ ...e, region: "us" }));
   const { fetch, asked, bought } = archive(listed, null, [game("a", "basketball_nba")]);
@@ -897,16 +898,18 @@ test("a snapshot is read under the names of games in play then, and of a season 
   const listed = [
     listing("now", "soccer_laliga", LIGA, "2026-12-21T20:00:00Z"), listing("next", "soccer_spain_la_liga", LIGA, "2027-01-03T20:00:00Z"), listing("far", "aussie_rules_afl", AFL, "2027-03-17T08:30:00Z"),
     listing("old", "soccer_primera", LIGA, "2026-11-20T20:00:00Z"), listing("soon", "soccer_primera", "soccer_primera_femenina", "2026-12-22T11:00:00Z"), listing("later", "soccer_primera", "soccer_primera_femenina", "2026-12-22T21:00:00Z"),
+    listing("over", "soccer_primera", "soccer_primera_femenina", "2026-12-21T16:00:00Z"), listing("playing", "soccer_primera", "soccer_primera_femenina", "2026-12-21T17:00:00Z"),
   ];
   const ask = async (sport, date) => {
-    const { fetch, calls, past, asked } = archive(listed, null, []);
+    const { fetch, calls, asked } = archive(listed, null, []);
     const { note } = (await call(await connect(fetch), "history", { kind: "snapshot", date, sport })).body;
-    assert.ok(calls.length - past().length <= 3, "what is still to come is asked for once, not week by week");
+    const lists = calls.filter(({ url }) => url.pathname === "/v2/events/state" && !url.searchParams.get("cursor"));
+    assert.ok(lists.length <= 3, "what is still to come is asked for once, not week by week");
     return [asked(), note];
   };
   const [liga, left] = await ask(LIGA, "2026-12-21T20:45:00Z");
   assert.equal(liga, `${LIGA},soccer_laliga,soccer_spain_la_liga`);
-  assert.match(left, /Not read here, and listed in the 24 hours from then .*soccer_primera_femenina \(1\)/);
+  assert.match(left, /Not read here, and listed from 4 hours before then to 24 after .*soccer_primera_femenina \(2\)/);
   const [names, note] = await ask(AFL, "2026-12-24T12:00:00Z");
   assert.equal(names, `${AFL},aussie_rules_afl`);
   assert.doesNotMatch(note, /not the key/);
