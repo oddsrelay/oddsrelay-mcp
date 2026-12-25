@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "oddsrelay": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "oddsrelay-mcp@0.3.0"],
+      "env": { "ODDSRELAY_KEY": "${ODDSRELAY_KEY}" }
+    }
+  }
+}

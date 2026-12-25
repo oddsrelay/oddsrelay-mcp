@@ -1,7 +1,7 @@
 {
   "name": "oddsrelay",
   "displayName": "OddsRelay",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Teaches Claude to read bookmaker odds from the OddsRelay API: each bookmaker's own prices for the UK & Ireland and every other region OddsRelay serves, the UK & Ireland matched boards and historical odds, pricing each call before it spends tokens.",
   "author": {
     "name": "OddsRelay",

@@ -37,7 +37,10 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
 - **Quote first.** Add `quote=true` to any data call: it returns `{cost, remaining, rate_card}` and spends nothing.
   Tell the user the cost and ask before any call that costs more than they have agreed to.
 - Narrow every call: `sports` (a sport key or prefix such as `soccer` or `horse_racing`), `bookmakers`, `markets`
-  (such as `h2h` or `totals`), `commenceTimeFrom` and `commenceTimeTo`. A narrow call costs a fraction of a whole board.
+  (such as `h2h` or `over_under`), `commenceTimeFrom` and `commenceTimeTo`. A narrow call costs a fraction of a whole board.
+- For one competition or a few events, list them with `GET /v2/events` and ask the raw board for `eventIds` (up to 50,
+  with `inPlay=include`): a competition's key in `sports` costs as much as its whole sport. One event is cheaper that way
+  too once you name its markets, because `/v2/odds/event/{id}` charges for all of them.
 - The raw board is paged: follow `meta.next_cursor` (pass it back as `cursor`) until it is absent. A cursor expires
   soon after it is issued (the OpenAPI file gives how soon), so page straight through.
 

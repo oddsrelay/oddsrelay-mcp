@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "oddsrelay",
+  "version": "0.3.0",
+  "description": "Bookmaker and exchange odds while you build: look up real prices, keys and token costs from the OddsRelay odds API, and teach your agent to write code on it. Read-only. Needs an OddsRelay API key; every call that spends tokens is priced first and capped.",
+  "author": {
+    "name": "OddsRelay",
+    "email": "hello@oddsrelay.io",
+    "url": "https://oddsrelay.io"
+  },
+  "homepage": "https://oddsrelay.io/docs",
+  "repository": "https://github.com/oddsrelay/oddsrelay-mcp",
+  "license": "MIT",
+  "keywords": [
+    "oddsrelay",
+    "odds",
+    "odds api",
+    "sports odds",
+    "betting odds",
+    "bookmaker",
+    "sportsbook",
+    "oddsmatcher",
+    "odds comparison",
+    "arbitrage",
+    "historical odds",
+    "closing odds",
+    "betfair exchange"
+  ]
+}

@@ -1,15 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-25)
 
-- A Claude Code plugin: `.claude-plugin/plugin.json` adds this server, started with `npx -y oddsrelay-mcp@0.2.0`, and
-  the Agent Skill, and asks for your API key when you enable it (marked sensitive, so Claude Code keeps it in secure
-  storage). `.claude-plugin/marketplace.json` lets Claude Code install it from this repository:
-  `/plugin install oddsrelay --marketplace oddsrelay/oddsrelay-mcp`. The README says what the plugin runs and where
-  it sends your key.
-- `plugin/`: the same plugin without the server, for Anthropic's plugin directory, which takes a plugin that
-  starts a server on your computer only from a verified organisation: the Agent Skill, a README, the logo and its
-  own `plugin.json`. A test keeps its skill the same as `skills/oddsrelay/SKILL.md`.
+Past prices cost far less, nothing you have paid for is hidden, and this repository installs in more code editors.
+
+- `history` asks for the API's largest page: 250 events of a snapshot, 50 of a closing day. A page of past prices costs
+  the same whatever it holds, so 250 events of a snapshot cost 1,000 tokens, where 0.2.0 paid that for every ten.
+- What a call bought and could not show in one reply is kept in memory for five minutes, and `next_cursor` goes on from
+  it at no cost. 0.2.0 bought a long page of `raw_odds` or `history` again each time.
+- `odds` and `event_odds` take `cursor`, so every event and every bookmaker of a board can be reached. Before, one long
+  race hid the races after it.
+- `event_odds` pays only for the `bookmakers` and `markets` you name. One match at match odds went from 292 tokens to 27.
+  It now always answers for an event in play, and `in_play` is gone.
+- `raw_odds` takes `ids`, the events you want, in place of a sport. A competition's key costs as much as its whole sport;
+  the Premier League's match odds by the ids of its events cost about an eighth of that.
+- `sports` takes `search` and finds a competition by the words of its name. Without it, the tool lists the sports. It
+  marks a name that several competitions share.
+- `history` says so when a competition's past prices are filed under other keys as well, as the Premier League's are.
+- One event or bookmaker too long for a reply is cut to the bookmakers or markets that fit, and says how many were left out.
+- `commence_to` with a date alone means the end of that day.
+- A key setting your editor left unfilled, such as `${ODDSRELAY_KEY}`, counts as no key, and the reply says where a key goes.
+- A second Agent Skill, `skills/build-with-oddsrelay`: writing code on the API, with `follow-raw.mjs`, which keeps the raw
+  board in memory and pays for what changed.
+- Plugins, all read from this repository: Claude Code (`.claude-plugin/`), Cursor, now named Grok Build
+  (`.cursor-plugin/`), and the open Agent Plugins format that Kiro reads (`plugin.json` and `mcp.json`). Each adds this
+  server and both Agent Skills. The README says what they run and where your key goes.
+- `plugin/`: the reading skill alone, for Anthropic's plugin directory, which takes a plugin that starts a server on your
+  computer only from a verified organisation.
+- The reading skill named a market key, `totals`, that is not one: it is `over_under`.
+- Built on `oddsrelay` 0.2.0.
 
 ## 0.2.0 (2026-11-18)
 

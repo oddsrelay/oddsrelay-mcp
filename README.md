@@ -6,8 +6,8 @@ matched boards, the prices for one event, and the sport, event, bookmaker, regio
 is read-only, and every call that spends tokens is priced first and refused above a per-call cap (`max_tokens`). The
 assistant is told to ask you before raising it.
 
-It works with Claude Desktop, Claude Code, Cursor and any other client that starts MCP servers over stdio, and it is
-built on the [`oddsrelay`](https://www.npmjs.com/package/oddsrelay) TypeScript client.
+It works with Claude Desktop, Claude Code, Cursor (now Grok Build), Kiro and any other client that starts MCP servers
+over stdio, and it is built on the [`oddsrelay`](https://www.npmjs.com/package/oddsrelay) TypeScript client.
 
 API docs: https://oddsrelay.io/docs
 
@@ -21,8 +21,8 @@ other people runs on Enterprise; a business can try the data on Free first.
 ## Set up
 
 You need an OddsRelay API key (Get a key, above). The server reads the key from `ODDSRELAY_KEY`. The Claude Code
-plugin, the bundle and the Gemini CLI extension set it for you; the other routes set it in your MCP client's config.
-Every route but the bundle needs Node 18 or later.
+plugin, the bundle and the Gemini CLI extension ask you for it and set it; the other routes read it from your MCP
+client's settings or from your own environment. Every route but the bundle needs Node 18 or later.
 
 ### Claude Code (plugin)
 
@@ -33,9 +33,9 @@ Every route but the bundle needs Node 18 or later.
 On older Claude Code, add the marketplace first with `/plugin marketplace add oddsrelay/oddsrelay-mcp`, then run
 `/plugin install oddsrelay@oddsrelay`.
 
-The plugin adds the server and the Agent Skill below. When you enable it, Claude Code asks for one setting, your API
-key. The setting is marked sensitive, so Claude Code masks it and keeps it in your system's secure storage, not in a
-settings file, and passes it to the server as `ODDSRELAY_KEY`. What the plugin runs: `npx -y oddsrelay-mcp@0.2.0`,
+The plugin adds the server and the Agent Skills below. When you enable it, Claude Code asks for one setting, your API
+key. The setting is marked sensitive, so Claude Code masks it, keeps it with its own credentials (the Keychain on a Mac,
+`~/.claude/.credentials.json` elsewhere) and passes it to the server as `ODDSRELAY_KEY`. What the plugin runs: `npx -y oddsrelay-mcp@0.3.0`,
 which downloads this server from npm and starts it on your machine. The server sends your key and your requests only to
 `https://api.oddsrelay.io`. The plugin has no hooks and runs nothing else.
 
@@ -54,7 +54,8 @@ claude mcp add --transport stdio oddsrelay --env ODDSRELAY_KEY=your_key_here -- 
 
 ### Claude Desktop (config file)
 
-Settings, Developer, Edit Config opens `claude_desktop_config.json`. Add the server, then restart Claude Desktop:
+Settings, then under Desktop app: Manage beside Extensions, then Edit config opens `claude_desktop_config.json`. Add
+the server, then restart Claude Desktop:
 
 ```json
 {
@@ -68,11 +69,41 @@ Settings, Developer, Edit Config opens `claude_desktop_config.json`. Add the ser
 }
 ```
 
-### Cursor
+The key sits in that file as plain text, so keep the file out of anything you commit.
 
-Add the same `mcpServers` block to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one project).
+### Cursor (now Grok Build)
 
-The key sits in that config file as plain text, so keep the file out of anything you commit.
+Add the server to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one project). This block takes the key from
+your own environment variable `ODDSRELAY_KEY`, so the file holds no key. If the server then says that no key is set, your
+version does not fill the variable in: write the key itself there and keep the file out of anything you commit.
+
+```json
+{
+  "mcpServers": {
+    "oddsrelay": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "oddsrelay-mcp"],
+      "env": { "ODDSRELAY_KEY": "${env:ODDSRELAY_KEY}" }
+    }
+  }
+}
+```
+
+This repository is also a plugin for it, with the server and both Agent Skills: `.cursor-plugin/plugin.json`. Set the key
+under Plugins, Configure.
+
+### Kiro
+
+Powers, Add Custom Power, Import power from GitHub, then paste `https://github.com/oddsrelay/oddsrelay-mcp`. The power
+adds the server and both Agent Skills. It reads the key from your environment variable `ODDSRELAY_KEY`: Kiro asks you to
+approve that variable the first time.
+
+### Other editors
+
+`plugin.json`, `mcp.json` and `skills/` at the root of this repository follow the open
+[Agent Plugins](https://agent-plugins.org) format, so an editor that reads it can load this repository. An editor that
+passes `${ODDSRELAY_KEY}` on as it is written gets a reply saying the key is not set, and no call is made.
 
 ### Gemini CLI
 
@@ -81,7 +112,7 @@ gemini extensions install https://github.com/oddsrelay/oddsrelay-mcp
 ```
 
 Gemini CLI installs the extension from the latest release, then asks for your API key, keeps it in your system
-keychain and passes it to the server as `ODDSRELAY_KEY`. The extension also loads the Agent Skill below.
+keychain and passes it to the server as `ODDSRELAY_KEY`. The extension also loads the Agent Skills below.
 
 ## First questions
 
@@ -104,26 +135,34 @@ historical odds:
 
 > Using OddsRelay, show yesterday's closing prices for soccer in the US region, first five events.
 
-That calls `history`.
+That calls `history`. And when you are building something of your own:
 
-## Agent Skill
+> Using OddsRelay, build me a page that shows each bookmaker's match odds for tomorrow's Premier League games, best price
+> first.
 
-[`skills/oddsrelay/SKILL.md`](skills/oddsrelay/SKILL.md) is an Agent Skill for assistants that load skills (Claude
-Code, Claude.ai and other skill-aware clients): when to reach for OddsRelay, how to quote a call before it spends
-tokens, and how to read the boards. It works with this server or with plain HTTPS. The Claude Code plugin and the
-Gemini CLI extension load it for you.
+## Agent Skills
+
+Two Agent Skills, for assistants that load them. Each works with this server or with plain HTTPS, and the plugins, the
+Kiro power and the Gemini CLI extension load both.
+
+- [`oddsrelay`](skills/oddsrelay/SKILL.md), for reading odds: when to reach for OddsRelay, how to quote a call before it
+  spends tokens, and how to read the boards.
+- [`build-with-oddsrelay`](skills/build-with-oddsrelay/SKILL.md), for writing code on the API: which call to make, how to
+  poll and what it costs, how to compare one bet across bookmakers, how old a price is and what each refusal means. It
+  carries [`follow-raw.mjs`](skills/build-with-oddsrelay/assets/follow-raw.mjs), which keeps the raw board in memory and
+  pays about a tenth of its price for each update.
 
 ## Tools
 
 | Tool | What it reads | Regions | Tokens |
 |---|---|---|---|
-| `sports` | Sport and competition keys, paged | every region | none |
+| `sports` | Sport and competition keys, found by name | every region | none |
 | `events` | The events of one sport, with their ids, paged | every region | none |
 | `bookmakers` | The bookmaker and exchange keys of one region | every region | none |
 | `regions` | The region codes your key reads | | none |
 | `coverage` | Which bookmakers carry which sports on one product, and the product's market keys | `raw` in every region; the matched products in the UK & Ireland | none |
 | `odds` | A matched board (`standard`, `2up`, `dutching`, `each-way`, `extra-place` or `bog`) for one sport at the bookmakers you name | UK & Ireland only | priced first, capped |
-| `raw_odds` | The raw board for one sport: each bookmaker's own prices, in play too with `in_play`, paged | every region; several international codes in one call | priced first, capped |
+| `raw_odds` | The raw board for one sport, or for the events whose `ids` you name: each bookmaker's own prices, in play too with `in_play`, paged | every region; several international codes in one call | priced first, capped |
 | `event_odds` | One event's prices at each bookmaker and exchange carrying it, narrowed to the bookmakers and markets you name | every region | priced first, capped |
 | `history` | Historical odds for one sport: the raw board as it stood at a time you name (`snapshot`), or a day's opening and closing prices (`closing`), paged | every region | priced first, capped |
 | `usage` | Your plan, token balance, reset time, key scope and regions | | none |
@@ -151,11 +190,15 @@ API what the call would cost (a quote, which spends nothing). If it would cost m
 makes no call, spends nothing and tells the assistant the price, so the assistant can narrow the filters or ask you
 before it tries again with a higher `max_tokens`.
 
-`odds` always takes one sport and the bookmakers you name, and `raw_odds` and `history` one sport, so each call stays
-narrow. On `odds` and `event_odds` the cost is set by the filters you send; cutting the reply to `limit` rows does not
-change it. `raw_odds` and `history` are paged: each call asks the API for `limit` events and each page is priced, and
-a page too long to show whole is priced again when the assistant goes on from it, so name the markets and bookmakers
-you want. Every reply from these four tools carries `tokens`: what the call cost and what is left.
+Each call takes one sport or the events you name, so it stays narrow, and naming markets and bookmakers brings the price
+of `odds`, `raw_odds` and `event_odds` down. Showing fewer rows does not, except on `raw_odds`, whose page is `limit`
+events long. One competition costs least on `raw_odds` by the `ids` of its events, which `events` lists at no cost: a
+competition's key costs as much as its whole sport.
+`history` always asks for the largest page the API has, because a page of past prices costs the same whatever it holds.
+
+What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`
+costs nothing; after that the page is priced and bought again. Every reply from these four tools carries `tokens`: what
+the call cost and what is left.
 
 All four only read, but their MCP annotations mark them as calls with a cost rather than read-only, so a client
 that asks before such calls will ask you each time. `event_odds` reads the raw board, so it needs a key that can read raw odds.
@@ -163,9 +206,9 @@ that asks before such calls will ask you each time. `event_odds` reads the raw b
 ## Replies
 
 Replies are compact JSON. Long lists are cut to `limit` rows (each tool has its own default) and to a size an
-assistant can read in one go, with a `more` note saying how many rows were left out and what to change to see them.
-Paged tools return `next_cursor`, which the assistant passes back as `cursor`; a page cut short goes on from the
-first row not shown.
+assistant can read in one go, with a `more` note saying how many rows were left out. `next_cursor`, passed back as
+`cursor`, goes on from the first row not shown. A single event or bookmaker too long for one reply shows the bookmakers
+or markets that fit, and its own `more` says how many were left out.
 
 Errors come back as tool errors with the API's error `code` and, where the API sends them, the values it accepts:
 ask for an unknown bookmaker and the error lists the keys it accepts.
@@ -174,7 +217,8 @@ ask for an unknown bookmaker and the error lists the keys it accepts.
 
 The server reads the key only from `ODDSRELAY_KEY` and sends it only to `https://api.oddsrelay.io`, in the
 `Authorization` header. It never puts the key in a tool reply or an error: if an error ever echoed it, it would be
-replaced with `[hidden]`. The server logs nothing.
+replaced with `[hidden]`. The server logs nothing. A value that starts with `$`, a setting your editor left unfilled,
+counts as no key.
 
 ## What it does not do
 

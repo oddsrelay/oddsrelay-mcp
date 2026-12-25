@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "oddsrelay",
   "display_name": "OddsRelay",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Read-only MCP server for OddsRelay odds data, with a token cap on every call that spends tokens.",
   "long_description": "Gives your assistant read access to OddsRelay: each bookmaker's own prices (the raw board) and historical odds in every region OddsRelay serves, the UK & Ireland matched boards, the prices for one event, and the sport, event, bookmaker, region and coverage lists behind them. It writes nothing. The tools that spend tokens ask the API for a price first and refuse any call priced above `max_tokens`, a cap on each call. The assistant is told to ask you before raising it.",
   "author": {
@@ -29,7 +29,7 @@
     }
   },
   "tools": [
-    { "name": "sports", "description": "Lists sport and competition keys. Every region. Costs no tokens." },
+    { "name": "sports", "description": "Finds sport and competition keys by name. Every region. Costs no tokens." },
     { "name": "events", "description": "Lists the events of one sport with their ids. Every region. Costs no tokens." },
     { "name": "bookmakers", "description": "Lists the bookmaker and exchange keys of one region. Every region. Costs no tokens." },
     { "name": "regions", "description": "Lists the region codes this key reads. Costs no tokens." },
@@ -43,11 +43,11 @@
     },
     {
       "name": "raw_odds",
-      "description": "Reads each bookmaker's own prices for one sport, in play too when asked. Every region: one code, or several international codes in one call. Priced first, refused above max_tokens."
+      "description": "Reads each bookmaker's own prices for one sport or for the events you name, in play too when asked. Every region: one code, or several international codes in one call. Priced first, refused above max_tokens."
     },
     {
       "name": "event_odds",
-      "description": "Reads one event's prices at each bookmaker and exchange carrying it. Every region. Needs a key that can read raw odds. Priced first, refused above max_tokens."
+      "description": "Reads one event's prices at the bookmakers and in the markets you name, or all of them. Every region. Needs a key that can read raw odds. Priced first, refused above max_tokens."
     },
     {
       "name": "history",
