@@ -81,8 +81,9 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   most, with `states=scheduled,started,gone,merged`, then once with `states=scheduled` and no times for the games still
   to come. The MCP server's `history` does this by itself, and where the list shows what may be a second key, names it.
   Ask it for that one too only if a game is still missing, as each call is charged.
-- A closing day can list a match twice, once for each stay on the board: one `id`, and a `commence_time` and prices for
-  each. Give the later stay that has a `close_price`, not the first in the list.
+- Closing prices can hold a match twice under one `id`: on one day, once for each stay on the board, or on two days, when
+  its start moved to the next one. Each entry has its own `commence_time` and prices. Give the later one that has a
+  `close_price`, not the first in the list.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,
