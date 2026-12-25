@@ -154,7 +154,7 @@ async function walk(client, name, args) {
   return replies;
 }
 
-test("what a call paid for is shown to the end for one price", async () => {
+test("what a call paid for is shown to the end for one price", async (t) => {
   // A matched board: cut by limit, then by size, where the reply still holds one event.
   for (const [data, args, sizes] of [[() => board(12), { limit: 5 }, [5, 5, 2]], [() => wideBoard(3), {}, [1, 1, 1]]]) {
     const { fetch, bought } = shop(10, data);
@@ -183,6 +183,21 @@ test("what a call paid for is shown to the end for one price", async () => {
   assert.deepEqual(replies.map((r) => r.events.map((e) => e.id)), [["or_evt_0"], ["or_evt_1"], ["or_evt_2"], ["or_evt_0", "or_evt_1"]]);
   assert.deepEqual(bought().map((u) => u.searchParams.get("cursor")), [null, "P2"]);
   assert.match(replies[0].more, /^2 more events of this page not shown/, "more pages follow, so the count is not the whole list's");
+
+  // As a reply advises: the next page first, then the rest of this one, whose last cursor leads to the same page.
+  const raw = await connect(fetch);
+  const read = async (cursor) => (await call(raw, "raw_odds", { sport: "soccer", region: "us", limit: 3, cursor })).body;
+  const [paid, first] = [bought().length, await read()];
+  await read(first.next_page);
+  const last = await read((await read(first.next_cursor)).next_cursor);
+  assert.deepEqual([(await read(last.next_cursor)).tokens, bought().length - paid], [{ cost: 0 }, 2]);
+  const later = clock(t, new Date().toISOString());
+  const { next_page } = await read();
+  await read(next_page);
+  assert.equal(bought().length - paid, 4, "a new first page has a new page after it");
+  later(6 * MINUTE);
+  await read(next_page);
+  assert.equal(bought().length - paid, 5, "a live board's page is given again for five minutes");
 });
 
 test("lists read side by side each go on for nothing", async () => {
@@ -435,12 +450,13 @@ const MINUTE = 60_000;
  * History pages, and the API's free list of events behind them, as strict as the API: by sport (a competition brings
  * everything filed under a name it goes by, others' games too), state and a window of at most seven days, which
  * `scheduled` alone can do without, two rows a page; or by ids, with what a merged one became.
- * `listed` null: the list cannot be read. `data`: the rows of every page, or a function of the call's URL.
+ * `listed` null: the list cannot be read. `next`: the first page's cursor to a second and last one, or a function of the
+ * call's own. `data`: the rows of every page, or a function of the call's URL.
  */
 function archive(listed, next = null, data = rawBoard(12).data) {
   const { fetch, calls } = stub((u) => {
     const q = Object.fromEntries(u.searchParams);
-    if (u.pathname !== "/v2/events/state") return isQuote(u) ? quote(40) : [200, { ...rawBoard(0, q.cursor ? null : next), data: typeof data === "function" ? data(u) : data }, spent];
+    if (u.pathname !== "/v2/events/state") return isQuote(u) ? quote(40) : [200, { ...rawBoard(0, typeof next === "function" ? next(q.cursor) : q.cursor ? null : next), data: typeof data === "function" ? data(u) : data }, spent];
     if (!listed) return [503, {}];
     const here = listed.filter((e) => !e.region || e.region === q.region);
     if (q.eventIds) {
@@ -596,12 +612,25 @@ test("history reads a whole sport as asked, and a competition with more keys tha
   const whole = await call(await connect(sport.fetch), "history", args);
   assert.deepEqual([whole.body.events.length, whole.body.note, sport.asked(), sport.calls.length], [12, undefined, "soccer", 3]);
 
+  const race = archive(Array.from({ length: 5 }, (_, i) => listing(`r${i}`, "horse_racing", null)));
+  const races = await call(await connect(race.fetch), "history", { ...args, sport: "horse_racing" });
+  assert.deepEqual([races.body.note, race.asked(), race.calls.length], [undefined, "horse_racing", 3]);
+
+  // Names with more events than a page of the list holds: a league's everyday one, and one a small league shares.
+  const busy = archive([1, 2, 3].map((i) => listing(`b${i}`, "soccer_primera", "soccer_primera_femenina")).concat(listing("own", "soccer_primera", LIGA), listing("u", "soccer_liga_f", "soccer_primera_femenina")));
+  const ask = async (sport) => [(await call(await connect(busy.fetch), "history", { ...args, sport })).body.note, busy.asked()];
+  const [note, names] = await ask("soccer_primera");
+  assert.equal(names, "soccer_primera_femenina,soccer_liga_f,soccer_primera");
+  assert.match(note, /^soccer_primera is one of the names of soccer_primera_femenina/);
+  assert.equal((await ask(LIGA))[1], `${LIGA},soccer_primera`);
+
   const many = Array.from({ length: 25 }, (_, i) => listing(`m${i}`, `key${i}_x`, LIGA));
   const full = archive([...many, ...many.slice(5).map((e) => ({ ...e, id: `${e.id}b` }))]);
   const res = await call(await connect(full.fetch), "history", { ...args, sport: LIGA });
   assert.equal(full.asked().split(",").length, 20);
   assert.ok(!full.asked().includes("key3_x"), "a key with fewer events than the others");
   assert.match(res.body.note, /25 other keys.*key3_x/);
+  assert.doesNotMatch(res.body.note, /Not read here/, "its own missing events are named once");
 });
 
 test("history buys nothing while the list that tells competitions apart is down, and says so when it goes down after the purchase", async () => {
@@ -772,9 +801,17 @@ test("a month of days asked for at once can all be read to the end, and only wha
 
   // A page of past prices can be 70 MB long. A second game of 40 million characters is never shown here.
   const giant = { ...rawEvent, id: "giant", bookmakers: [{ key: "bet365", markets: [{ key: "h2h", outcomes: [{ name: "x".repeat(51_000_000), price: 2 }] }] }] };
-  const wide = await connect(archive([], null, [rawEvent, giant]).fetch);
+  const slow = "date=2026-12-09", pages = archive([], null, (u) => (u.search.includes(slow) ? rawBoard(2).data : [rawEvent, giant]));
+  let open;
+  const gate = new Promise((r) => (open = r));
+  const wide = await connect(async (url, init) => (url.includes(slow) && !url.includes("quote") && (await gate), pages.fetch(url, init)));
   const big = async (date, more) => (await call(wide, "history", { kind: "closing", date, sport: "soccer", limit: 1, ...more })).body;
+  // Asked for first and answered last, when long pages have filled the memory: there to read, and for a second call.
+  const early = big("2026-12-09");
   const [one, two] = [await big("2026-12-01"), await big("2026-12-02")];
+  const twin = big("2026-12-09");
+  open();
+  assert.deepEqual([(await twin).tokens, (await big("2026-12-09", { cursor: (await early).next_cursor })).tokens], [{ cost: 0 }, { cost: 0 }]);
   assert.equal((await big("2026-12-01")).tokens.cost, 0, "read again, so now the last");
   await big("2026-12-03");
   assert.match((await big("2026-12-02", { cursor: two.next_cursor })).message, /are gone.*Nothing was spent/);
@@ -793,6 +830,34 @@ test("a next page is offered only while the API still takes its cursor", async (
   const last = await ask({ cursor: second.next_cursor });
   assert.deepEqual([second.next_page, last.events.length, last.next_cursor], [undefined, 2, undefined]);
   for (const { more } of [second, last]) assert.match(more, /There is a page after this one.*ask again without cursor/);
+
+  // Bought while its cursor lived, as the first reply advises, that page is there for good, and so is the way to it.
+  const both = archive([], "N2");
+  const reader = await connect(both.fetch);
+  const read = async (cursor) => (await call(reader, "history", { kind: "closing", date: "2026-12-17", sport: "soccer", limit: 5, cursor })).body;
+  const page1 = await read();
+  await read(page1.next_page);
+  later(6 * MINUTE);
+  const rest = await read(page1.next_cursor);
+  assert.match(rest.more, /next_page is the cursor to the page after this one, which is paid for too/);
+  const end = await read(rest.next_cursor);
+  for (const cursor of [rest.next_page, end.next_cursor, undefined]) assert.deepEqual((await read(cursor)).tokens, { cost: 0 });
+  assert.deepEqual([end.more, both.bought()], [undefined, 2]);
+
+  // Of three pages the third was never asked for: the second is still there after the first, and the day asked for anew
+  // is a new purchase, or the third could not be reached.
+  const three = archive([], (cursor) => ({ undefined: "N2", N2: "N3" })[cursor]);
+  const long = await connect(three.fetch);
+  const go = async (cursor) => (await call(long, "history", { kind: "closing", date: "2026-12-17", sport: "soccer", limit: 100, cursor })).body;
+  const one = await go();
+  await go(one.next_cursor);
+  later(6 * MINUTE);
+  const two = await go(one.next_cursor);
+  assert.deepEqual([two.tokens, two.next_cursor], [{ cost: 0 }, undefined]);
+  assert.match(two.more, /ask again without cursor/);
+  const costs = [];
+  for (let cursor, i = 0; i < 3; i++) ({ next_cursor: cursor } = await go(cursor).then((r) => (costs.push(r.tokens.cost), r)));
+  assert.deepEqual([costs, three.bought()], [[12, 12, 12], 5]);
 });
 
 test("a closing day is read under that day's names alone, and nothing is bought for a day without a game", async (t) => {
@@ -813,6 +878,12 @@ test("a closing day is read under that day's names alone, and nothing is bought 
   const none = await ask({ date: "2026-12-18" });
   assert.deepEqual([none.body.events, none.body.tokens, bought()], [[], { cost: 0 }, 2]);
   assert.match(none.body.note, new RegExp(`no event of ${NBA} on that day, so nothing was bought.*${TWIN} \\(2\\)`));
+  // On a day under both keys, the other's games can stand under a name that this one's have on other days alone.
+  const both = [...listed, listing("v", "basketball_pro", NBA, "2026-12-30T19:00:00Z"), listing("w", "basketball_pro", TWIN), listing("x", "basketball_pro", TWIN, undefined, "w"), listing("y", "basketball_nba", TWIN)];
+  const mixed = archive(both.map((e) => ({ ...e, region: "us" })), null, [game("a", "basketball_nba"), game("y", "basketball_nba")]);
+  const day = await call(await connect(mixed.fetch), "history", { kind: "closing", date: "2026-12-20", sport: NBA, region: "us" });
+  assert.deepEqual([ids(day), mixed.asked()], [["a"], `${NBA},basketball_nba`]);
+  assert.match(day.body.note, new RegExp(`Not read here[^.]*${TWIN} \\(1\\)\\. .*1 event of this page is filed under other competitions`));
   // The list does not keep a game for ever: where it has none of the competition's around a day, the archive is asked.
   const old = archive([listing("next", "basketball_nba", NBA, "2028-02-05T19:00:00Z")], null, [game("a", "basketball_nba")]);
   Date.now = () => Date.parse("2028-02-01T12:00:00Z");
@@ -823,14 +894,19 @@ test("a closing day is read under that day's names alone, and nothing is bought 
 test("a snapshot is read under the names of games in play then, and of a season still months away", async (t) => {
   clock(t, "2026-12-25T12:00:00Z");
   const AFL = "aussie_rules_afl_competition";
-  const listed = [listing("now", "soccer_laliga", LIGA, "2026-12-21T20:00:00Z"), listing("next", "soccer_spain_la_liga", LIGA, "2027-01-03T20:00:00Z"), listing("far", "aussie_rules_afl", AFL, "2027-03-17T08:30:00Z")];
+  const listed = [
+    listing("now", "soccer_laliga", LIGA, "2026-12-21T20:00:00Z"), listing("next", "soccer_spain_la_liga", LIGA, "2027-01-03T20:00:00Z"), listing("far", "aussie_rules_afl", AFL, "2027-03-17T08:30:00Z"),
+    listing("old", "soccer_primera", LIGA, "2026-11-20T20:00:00Z"), listing("soon", "soccer_primera", "soccer_primera_femenina", "2026-12-22T11:00:00Z"), listing("later", "soccer_primera", "soccer_primera_femenina", "2026-12-22T21:00:00Z"),
+  ];
   const ask = async (sport, date) => {
     const { fetch, calls, past, asked } = archive(listed, null, []);
     const { note } = (await call(await connect(fetch), "history", { kind: "snapshot", date, sport })).body;
     assert.ok(calls.length - past().length <= 3, "what is still to come is asked for once, not week by week");
     return [asked(), note];
   };
-  assert.equal((await ask(LIGA, "2026-12-21T20:45:00Z"))[0], `${LIGA},soccer_laliga,soccer_spain_la_liga`);
+  const [liga, left] = await ask(LIGA, "2026-12-21T20:45:00Z");
+  assert.equal(liga, `${LIGA},soccer_laliga,soccer_spain_la_liga`);
+  assert.match(left, /Not read here, and listed in the 24 hours from then .*soccer_primera_femenina \(1\)/);
   const [names, note] = await ask(AFL, "2026-12-24T12:00:00Z");
   assert.equal(names, `${AFL},aussie_rules_afl`);
   assert.doesNotMatch(note, /not the key/);

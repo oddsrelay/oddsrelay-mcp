@@ -205,7 +205,9 @@ Bookmakers file one league under several names, some of them shared with other l
 for a competition by the key `sports` gives: `history` finds the names its events go by, reads them all in one call and
 shows that competition's events first. Other leagues' events that came with them follow if you read on, each with its own
 `competition_key`, and an event filed under none has null there. The API's filing can be wrong, and a competition can
-have two keys, so a note says whose the others are. A closing day on which the competition has no event is not bought.
+have two keys, so a note says whose the others are, and which competitions the API lists then under names that were not
+read. From 15 November 2026, where the API's list of past events begins, a closing day on which the competition has no
+event is not bought.
 
 ## The token cap
 
@@ -226,8 +228,9 @@ costs nothing. After that the cursor is refused, at no cost: the board has moved
 do not move, so a page of `history` stays there to read, and the same question asked again within five minutes, as by an
 assistant that stopped waiting for a slow answer, is not paid for twice. The server keeps about 100 MB, what was read last:
 naming the markets and bookmakers keeps a page of past prices short, at the same price. `next_page` is the cursor to the
-page after a long one. The API takes it for five minutes only, so an assistant that wants both pages asks for it first.
-Every reply from these four tools carries `tokens`: what the call cost and what is left.
+page after a long one. The API takes it for five minutes only, so an assistant that wants both pages asks for it first,
+and then reads both to their end for what the two cost.
+Every reply from these four tools carries `tokens`: what the call cost and, when it bought something, what is left.
 
 All four only read, but their MCP annotations mark them as calls with a cost rather than read-only, so a client
 that asks before such calls will ask you each time. `event_odds` reads the raw board, so it needs a key that can read raw odds.

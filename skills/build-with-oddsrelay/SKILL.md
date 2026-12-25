@@ -135,9 +135,10 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
 
 - They start on 17 October 2026 in `uk` and 16 November 2026 in the other regions. A day is added the night after it ends.
 - They go by each event's `sport_key`, never by a competition's key, and one league's games sit under several, beside
-  other leagues' games: on 20 December 2026 La Liga's were under `soccer_laliga` and `soccer_spain_la_liga`, on 12
-  December the Premier League's under `soccer_england_premier_league` and `soccer_premier_league`, a name that leagues
-  elsewhere share. So for a closing day list the league's games of that day first, free, with its competition key:
+  other leagues' games: on 19 December 2026 La Liga's were under `soccer_la_liga` and `soccer_spain_la_liga`, two days
+  later under `soccer_laliga`, on 12 December the Premier League's under `soccer_england_premier_league` and
+  `soccer_premier_league`, a name that leagues elsewhere share. So for a closing day list the league's games of that day
+  first, free, with its competition key:
   `/v2/events/state?sports=soccer_esp_la_liga_primera&states=started,merged&commenceTimeFrom=<from>&commenceTimeTo=<to>`,
   from 15 November 2026, at most 7 days a call, following `meta.next_cursor`. That list holds other leagues' games too:
   keep those whose `competition_key` is the league's. Look at the other competition keys in it as well: a league can

@@ -24,8 +24,9 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
 - `history` finds a competition's events under the keys bookmakers file them under and reads them in one call, the
   competition's own first, then the others that came with them. La Liga's games sit under a key that is not the league's
   own. An event filed under no competition has `competition_key` null, and one joined with another has `merged_into`. A
-  closing day without a game of the competition is not bought, and a key the free list of events cannot place is read as
-  given, each with a note that says so.
+  closing day without a game of the competition is not bought, from 15 November 2026 on, where the free list of past
+  events begins. A key that list cannot place is read as given. A note says so each time, and names a second key the
+  competition may have.
 - One event or bookmaker too long for a reply comes in parts, each saying which it is, so all that a call paid for can be
   read.
 - An empty reply says that market names differ from board to board, and a refusal over `max_tokens` says what lowers that
