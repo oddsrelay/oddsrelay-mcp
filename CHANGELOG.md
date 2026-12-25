@@ -7,7 +7,7 @@
 - Both skills say what the API does with an empty list since 25 December 2026: it matches nothing or is refused, and is no
   longer read as every event. The check on the list stays.
 - `history` and both skills say that a closing day can list a match twice, once for each stay on the board, and which of
-  the two to give. The skills say it too of a match whose start moved to the next day, as it is on both days.
+  the two to give. They say it too of a match whose start moved to the next day, as it can be on both days.
 - The builder's skill says that past prices refuse an unknown sport, and that a call a program gives up on is still charged.
 
 ## 0.3.0 (2026-12-25)
