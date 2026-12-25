@@ -8,7 +8,8 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
   the same whatever it holds, so 250 events of a snapshot cost 1,000 tokens, where 0.2.0 paid that for every ten.
 - What a call bought and could not show in one reply is kept in memory for five minutes, and `next_cursor` goes on from
   it at no cost. 0.2.0 bought a long page of `raw_odds` or `history` again each time. Once the rows are gone the cursor is
-  refused, at no cost.
+  refused, at no cost. A page of `history` can be read on for longer, and the same question asked again within five
+  minutes, as after a timeout, is not paid for twice.
 - `odds` and `event_odds` take `cursor`, so every event of a board and every bookmaker of one event can be reached. Before,
   one long race hid the races after it.
 - `event_odds` pays only for the `bookmakers` and `markets` you name. One match at match odds went from 292 tokens to 27.
@@ -19,7 +20,8 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
   marks a name that several competitions share.
 - `history` finds a competition's events under every key bookmakers file them under, in one call for the same price, and
   leaves out other competitions' events that share a key. La Liga's games sit under a key that is not the league's own.
-- One event or bookmaker too long for a reply is cut to the bookmakers or markets that fit, and says how many were left out.
+- One event or bookmaker too long for a reply comes in parts, each saying which it is, so all that a call paid for can be
+  read.
 - An empty reply says that market names differ from board to board, and a refusal over `max_tokens` says what lowers that
   tool's price.
 - Every key `sports` gives is taken: 0.2.0 refused those with an accent, such as `soccer_süper_lig`.

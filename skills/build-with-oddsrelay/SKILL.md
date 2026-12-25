@@ -94,18 +94,23 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
   `handicap` hold goals, corners and cards, so without it under 2.5 goals meets under 2.5 cards, and an arbitrage shows
   that is not there. `side` is `home`, `away`, `draw`, `over` or `under`, read against this event's `home_team` and
   `away_team`. An outcome's `name` is each bookmaker's own wording, so use it only where there is no `side`, as on a race
-  winner or a correct score:
+  winner or a correct score. Totals of corners and cards come as `corners_over_under` and `cards_over_under` from some
+  bookmakers and as `over_under` from others; `unit` says which they are, so read those keys as one:
 
   ```js
   const bet = (event, market, o) =>
-    [event.id, market.key, o.team, o.description, o.side ?? o.name, o.point, o.unit].join("|");
+    [event.id, market.key.replace(/(corners|cards)_over/, "over"), o.team, o.description, o.side ?? o.name, o.point, o.unit].join("|");
   ```
 
+  At a .5 line `asian_over_under` and `asian_handicap` are the same bets as `over_under` and `handicap`.
+
 - An exchange on raw (`betfair_exchange`, `smarkets`, `matchbook`) has its back price under the market's key and its lay
-  price under the same key with `_lay`, such as `h2h_lay`, with the stake waiting there in `available`. A lay price is not
-  a price to back: keep `_lay` out of a best price. Exchange prices are before commission.
+  price under the same key with `_lay`, such as `h2h_lay`: an outcome there has `lay_price`, no `price`, and the stake
+  waiting in `available`. A lay price is not a price to back: keep `_lay` out of a best price. Exchange prices are before
+  commission.
 - Before you add up 1/price, check the set is whole and of one kind: `over` and `under` at one `point` and `unit`; for a
-  result, `home` and `away`, with `draw` where any bookmaker prices it.
+  result, `home` and `away`, with `draw` where any bookmaker prices it. Count each outcome the market lists, one with no
+  `side` too: `first_team_to_score` has a third, No Goal.
 - A race has a `venue` and no teams, an outright an `event_name`: `home_team` can be null. Show `venue` and
   `commence_time`, or `event_name`. A race's winner market sold each-way carries `places`, `place_fraction` and
   `extra_place`.
@@ -128,16 +133,19 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
 ## Past prices
 
 - They start on 17 October 2026 in `uk` and 16 November 2026 in the other regions. A day is added the night after it ends.
-- They go by each event's `sport_key`, never by a competition's key, and one league's games sit under several: on 20
-  December 2026 La Liga's were under `soccer_spain_la_liga`, on 12 December the Premier League's under
-  `soccer_england_premier_league` and `soccer_premier_league`, a name that leagues elsewhere share. So list the league's
-  games first, free, with its competition key:
-  `/v2/events/state?sports=soccer_la_liga&states=started&commenceTimeFrom=<from>&commenceTimeTo=<to>`, from 15 November
-  2026, at most 7 days a call. Ask for every `sport_key` it gives in one call (up to 20, for one price) and keep the rows
-  whose `id` it lists. It can hold a moved game under its old day too: the prices are under the day it was played.
+- They go by each event's `sport_key`, never by a competition's key, and one league's games sit under several, beside
+  other leagues' games: on 20 December 2026 La Liga's were under `soccer_laliga` and `soccer_spain_la_liga`, on 12 December
+  the Premier League's under `soccer_england_premier_league` and `soccer_premier_league`, a name that leagues elsewhere
+  share. So list the league's games first, free, with its competition key:
+  `/v2/events/state?sports=soccer_esp_la_liga_primera&states=started&commenceTimeFrom=<from>&commenceTimeTo=<to>`, from 15
+  November 2026, at most 7 days a call, following `meta.next_cursor`. That list holds other leagues' games too: keep those
+  whose `competition_key` is the league's. Ask for every `sport_key` they have in one call (up to 20, for one price), and
+  keep the rows whose `id` is one of theirs, or one of their `previous_ids`: a game can come under an old id, or under both.
+  The list can hold a moved game under its old day too: the prices are under the day it was played.
 - An outcome has its `name`, as that bookmaker writes it, and no `side`, `point`, `team` or `unit`.
-- On `/v2/historical/closing`, `open_price` is the price at 00:00 UTC on the day, or when first seen after that. A price
-  taken down before the start still has a `close_price`: compare `last_seen` with `commence_time`.
+- On `/v2/historical/closing`, `open_price` is the price at 00:00 UTC on the day, or when first seen after that. Where
+  `close_price` is null the price was first seen after the start, so its `open_price` is an in-play one: leave it out. A
+  price taken down before the start still has a `close_price`: compare `last_seen` with `commence_time`.
 - A key nothing matches is not refused: the reply is empty. A busy day can take a minute or more to answer, and the Python
   client gives up after 30 seconds: `OddsRelay(timeout=180)`.
 

@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { InsufficientTokensError, OddsRelay, OddsRelayError, OverBudgetError } from "oddsrelay";
-import type { FetchLike, Page, RawEvent, Result, Sport, Tokens } from "oddsrelay";
+import type { EventState, FetchLike, Page, RawEvent, Result, Sport, Tokens } from "oddsrelay";
 import { z } from "zod";
 
 /** This package's version. package.json, server.json and manifest.json carry it too; tests keep them equal. */
@@ -127,12 +127,13 @@ export function createServer(options: ServerOptions = {}): McpServer {
     }
   }
 
-  // What the last few calls bought and could not show whole, by what was asked. A first call always buys anew.
-  const kept = new Map<string, Bought & { until: number }>();
+  // What the last few calls bought, by what was asked: the promise of it, so a call still under way counts.
+  const kept = new Map<string, { until: number; got: Promise<Bought> }>();
 
   /**
    * What a call bought, from the cursor's row on. While its rows are kept, going on from them buys nothing. Once they
-   * are gone, our cursor is refused: the board has moved on, so the same place in a new one could pass over events.
+   * are gone, our cursor is refused: the board has moved on, so the same place in a new one could pass over events. A
+   * first call buys anew, but not in the past, which does not change: there the same question has the same answer.
    */
   async function sell(
     tool: string,
@@ -141,21 +142,30 @@ export function createServer(options: ServerOptions = {}): McpServer {
     buy: (apiCursor: string | undefined) => Promise<Bought>,
   ): Promise<Record<string, unknown>> {
     const at = unpack(cursor);
+    const past = tool === "history";
     const id = JSON.stringify([tool, filters, at.api]);
-    const held = cursor ? kept.get(id) : undefined;
-    const left = held && Date.now() < held.until ? held : undefined;
+    const held = cursor || past ? kept.get(id) : undefined;
+    const left = held && (Date.now() < held.until || (past && at.skip > 0)) ? held : undefined;
     if (at.skip > 0 && !left) {
       throw new Error(
         "the rows this cursor goes on from are gone: they are kept five minutes, for the same other arguments. Nothing " +
           "was spent. Call again without cursor to read the board as it is now, at a price of its own",
       );
     }
-    const got = left ?? { ...(await buy(at.api)), until: Date.now() + KEEP_MS };
-    const out = page(got.rows, got.next, at, limit, noun);
-    if (out.more) out.more += ". They are paid for, and kept five minutes from when they were read";
+    const sold = left ?? { until: Date.now() + KEEP_MS, got: buy(at.api).then((b) => ({ ...b, rows: b.rows.flatMap(parts) })) };
     kept.delete(id);
-    if (out.more || cursor) kept.set(id, got);
+    kept.set(id, sold);
     for (const oldest of kept.keys()) if (kept.size > KEEP_CALLS) kept.delete(oldest);
+    const drop = () => void (kept.get(id) === sold && kept.delete(id));
+    const got = await sold.got.catch((err) => {
+      drop();
+      throw err;
+    });
+    const out = page(got.rows, got.next, at, limit, noun);
+    if (out.more) out.more += ". They are paid for, and kept five minutes from when they were asked for";
+    else if (!cursor && !past) drop();
+    // The API's cursor to a next page dies in five minutes, so a first page that has one is worth buying again by then.
+    if (past && !got.next) sold.until = Infinity;
     return { ...(got.rows.length ? {} : { note: NOTHING }), ...got.about, ...out, tokens: left ? { cost: 0 } : got.tokens };
   }
 
@@ -415,7 +425,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
     (a) =>
       run((c) =>
         sell("history", a, "events", async (apiCursor) => {
-          const { others, own } = await pastEvents(c, a.sport, a.region, a.date);
+          const { others, pick, note } = await pastEvents(c, a.sport, a.region, a.date);
           const params = {
             date: a.date,
             sports: [a.sport, ...others],
@@ -429,12 +439,8 @@ export function createServer(options: ServerOptions = {}): McpServer {
           };
           const price = { maxTokens: a.max_tokens };
           const got = a.kind === "closing" ? bought(await c.closing(params, price)) : bought(await c.historyRaw(params, price));
-          if (!others.length || !got.rows.length) return got;
-          const note =
-            `Past prices go by each event's sport_key. Events of ${a.sport} are filed under ${others.join(", ")} too, so ` +
-            "those were read with it, and other competitions' events under them left out. An event that starts more than " +
-            "a week after the date, or before 15 November 2026, could not be told apart: check its teams.";
-          return { ...got, about: { ...got.about, note }, rows: (got.rows as RawEvent[]).filter(own) };
+          if (!got.rows.length) return { ...got, about: { ...got.about, note: `${NOTHING} A day is added the night after it ends.` } };
+          return { ...got, about: { ...got.about, note }, rows: pick(got.rows as RawEvent[]) };
         }),
       CHEAPER.history),
   );
@@ -563,27 +569,68 @@ function findSports(rows: Competition[], search: string, limit: number): Record<
 /** The first whole day on the API's list of past events. The archive itself is four weeks older in the UK & Ireland. */
 const LISTED_FROM = Date.UTC(2026, 10, 15);
 
+/** A past event as the API lists it. The client's types have no competition_key yet. */
+type Listed = EventState & { competition_key?: string | null };
+
+/** The keys to ask for besides the competition's own, its own rows out of a page of past prices, and what to say. */
+interface Past {
+  others: string[];
+  pick: (page: RawEvent[]) => object[];
+  note?: string;
+}
+
 /**
- * Past prices go by sport_key alone, and one league's events are filed under several. The free list of events in the
- * week from `date` gives the other keys, and tells the league's own events from those that share a key with it.
+ * Past prices go by sport_key alone: one competition's events are filed under several, and other competitions' events
+ * under the same ones. The free list of events in the week from `date` says whose each is. A whole sport is no event's
+ * competition, so it is read as asked.
  */
-async function pastEvents(c: OddsRelay, sport: string, region: string | undefined, date: string) {
-  const plain = { others: [] as string[], own: (_: RawEvent) => true };
+async function pastEvents(c: OddsRelay, sport: string, region: string | undefined, date: string): Promise<Past> {
+  const alone: Past = { others: [], pick: (page) => page };
   try {
-    const start = Math.max(Date.parse(date), LISTED_FROM);
+    // With no zone the API reads a time as UTC, and JavaScript as this computer's own.
+    const start = Math.max(Date.parse(/T[\d:.]+$/.test(date) ? `${date}Z` : date), LISTED_FROM);
     const iso = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
-    const from = iso(start);
-    const to = iso(start + 7 * 86_400_000 - 1000);
+    const [commenceTimeFrom, commenceTimeTo] = [iso(start), iso(start + 7 * 86_400_000 - 1000)];
     const states = ["scheduled", "started", "gone", "merged"];
-    const { data } = body(await c.eventsState({ sports: sport, region, states, commenceTimeFrom: from, commenceTimeTo: to }));
-    const others = [...new Set(data.flatMap((e) => e.sport_key ?? []))].filter((k) => !k.startsWith(sport)).sort();
-    // More keys than one call takes is a whole sport, not a competition.
-    if (others.length > 19) return plain;
-    const listed = new Set(data.map((e) => e.id));
-    const judged = (at: string) => at >= from && at <= to;
-    return { others, own: (e: RawEvent) => e.sport_key.startsWith(sport) || listed.has(e.id) || !judged(String(e.commence_time)) };
+    const listed = new Map<string, Listed>();
+    let mine: Listed[];
+    let cursor: string | undefined;
+    do {
+      const { meta, data } = body(await c.eventsState({ sports: sport, region, states, commenceTimeFrom, commenceTimeTo, cursor }));
+      for (const e of data) listed.set(e.id, e);
+      mine = [...listed.values()].filter((e) => e.competition_key === sport);
+      if (!mine.length) return alone;
+      cursor = meta.next_cursor ?? undefined;
+    } while (cursor);
+    const others = [...new Set(mine.flatMap((e) => e.sport_key ?? []))].filter((k) => !k.startsWith(sport)).sort();
+    if (others.length > 19) throw new Error("more keys than one call takes");
+    return {
+      others,
+      pick: (page) =>
+        page.flatMap((e) => {
+          // An event merged into another goes by that one: by its competition, and once where the page holds both.
+          const first = listed.get(e.id);
+          const now = listed.get(first?.merged_into ?? "") ?? first;
+          const merged_into = now && now.id !== e.id ? now.id : undefined;
+          if (merged_into && page.some((other) => other.id === merged_into)) return [];
+          const whose = now?.competition_key ?? (e as { competition_key?: string | null }).competition_key;
+          const at = String(e.commence_time);
+          const unlisted = at < commenceTimeFrom || at > commenceTimeTo;
+          const own = whose ? whose === sport : e.sport_key.startsWith(sport) || unlisted;
+          return own ? [merged_into ? { merged_into, ...e } : e] : [];
+        }),
+      note:
+        "Past prices go by each event's sport_key. " +
+        (others.length ? `This competition's events are filed under ${others.join(", ")} too, so those were read with it. ` : "") +
+        "Other competitions' events were left out. One that starts more than a week after the date, or before 15 November " +
+        "2026, can be another competition's: check its teams. merged_into is the id an event has now: where that id is " +
+        "here too, it is one game twice.",
+    };
   } catch {
-    return plain; // The odds can still be read under the key as asked.
+    const note =
+      `The free list that tells competitions apart could not be used, so this is what is filed under ${sport} alone. For a ` +
+      "competition, some of its events can be missing and others' among these: check the teams.";
+    return { ...alone, note };
   }
 }
 
@@ -599,20 +646,25 @@ function fit(rows: unknown[], limit: number, room = REPLY_BUDGET): number {
 
 const PARTS = ["bookmakers", "markets", "outcomes", "back"];
 
-/** A row longer than a whole reply, with as many of its bookmakers, markets or outcomes as fit. Any other row as it is. */
-function shorten(row: unknown, room = REPLY_BUDGET): unknown {
-  if (JSON.stringify(row).length <= room) return row;
+/** A row longer than `room`, as several: the same one again, each with the next of its bookmakers, markets or outcomes. */
+function split(row: unknown, room: number): object[] {
   const { ...rest } = row as Record<string, unknown>;
   const part = PARTS.find((p) => Array.isArray(rest[p]));
-  if (!part) return row;
-  const all = rest[part] as unknown[];
-  delete rest[part];
-  const left = room - JSON.stringify(rest).length;
-  const n = fit(all, all.length, left);
-  const more =
-    `${all.length - n} more ${part} not shown, to keep the reply short: name the bookmakers and markets you want` +
-    (part === "bookmakers" ? ", or read this event with event_odds" : "");
-  return { ...rest, [part]: all.slice(0, n).map((r) => shorten(r, left)), ...(n < all.length ? { more } : {}) };
+  if (!part || JSON.stringify(row).length <= room) return [rest];
+  const left = room - JSON.stringify({ ...rest, [part]: [] }).length;
+  const pieces = (rest[part] as unknown[]).flatMap((r) => split(r, left));
+  const rows = [];
+  for (let n; pieces.length; pieces.splice(0, n)) {
+    n = fit(pieces, pieces.length, left);
+    rows.push({ ...rest, [part]: pieces.slice(0, n) });
+  }
+  return rows;
+}
+
+/** A row as it is, or in the parts a reply can hold, each saying which it is. */
+function parts(row: unknown): object[] {
+  const rows = split(row, REPLY_BUDGET);
+  return rows.length > 1 ? rows.map((r, i) => ({ part: `${i + 1} of ${rows.length}`, ...r })) : rows;
 }
 
 interface At {
@@ -632,9 +684,10 @@ function unpack(cursor: string | undefined): At {
 function page(all: unknown[], next: string | null, at: At, limit: number, noun: string): Record<string, unknown> {
   const rows = all.slice(at.skip);
   const n = fit(rows, limit);
-  const shown = { [noun]: rows.slice(0, n).map((r) => shorten(r)) };
+  const shown = { [noun]: rows.slice(0, n) };
   if (n === rows.length) return { ...shown, ...(next ? { next_cursor: next } : {}) };
-  const more = `${rows.length - n} more ${noun}${next ? " of this page" : ""} not shown: pass next_cursor back as cursor`;
+  const pieces = rows.some((r) => (r as { part?: string }).part) ? ", or parts of one," : "";
+  const more = `${rows.length - n} more ${noun}${pieces}${next ? " of this page" : ""} not shown: pass next_cursor back as cursor`;
   return { ...shown, more, next_cursor: `${at.skip + n}:${at.api ?? ""}` };
 }
 

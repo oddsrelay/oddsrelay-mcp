@@ -182,9 +182,10 @@ with `product_not_in_region`, and `raw_odds`, `event_odds` and `history` are the
 `history` reads the UK & Ireland from 17 October 2026, with exchange prices beside the bookmakers' (`bookmakers_only`
 leaves them out), and each other region, bookmakers only, from 16 November 2026. A date before a region's first day is
 refused with `date_out_of_range` and the earliest date it holds. A day is added the night after it ends, so today's
-prices come from `raw_odds`. Bookmakers file one league under several names, and past prices go by those: ask for a
-competition by the key `sports` gives, and `history` reads its events under all of them, for the same price. The server
-does not wrap one event's price changes or the bulk history files: the [docs](https://oddsrelay.io/docs) cover those.
+prices come from `raw_odds`. Bookmakers file one league under several names, some of them shared with other leagues, and
+past prices go by those: ask for a competition by the key `sports` gives, and `history` reads its events under all of
+them, for the same price, and leaves the other leagues' out. The server does not wrap one event's price changes or the
+bulk history files: the [docs](https://oddsrelay.io/docs) cover those.
 
 ## The token cap
 
@@ -201,8 +202,10 @@ competition's key, a time window or `in_play`, each costs as much as the whole s
 `history` always asks for the largest page the API has, because a page of past prices costs the same whatever it holds.
 
 What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`
-costs nothing. After that the cursor is refused, at no cost: the board has moved on, so ask again without it. Every reply
-from these four tools carries `tokens`: what the call cost and what is left.
+costs nothing. After that the cursor is refused, at no cost: the board has moved on, so ask again without it. Past prices
+do not move, so a page of `history` can be read on for longer, and the same question asked again within five minutes, as
+by an assistant that stopped waiting for a slow answer, is not paid for twice. Every reply from these four tools carries
+`tokens`: what the call cost and what is left.
 
 All four only read, but their MCP annotations mark them as calls with a cost rather than read-only, so a client
 that asks before such calls will ask you each time. `event_odds` reads the raw board, so it needs a key that can read raw odds.
@@ -211,9 +214,9 @@ that asks before such calls will ask you each time. `event_odds` reads the raw b
 
 Replies are compact JSON. Long lists are cut to `limit` rows (each tool has its own default) and to a size an
 assistant can read in one go, with a `more` note saying how many rows of the page just read were left out. `next_cursor`,
-passed back as `cursor`, goes on from the first row not shown. A single event or bookmaker too long for one reply shows
-the bookmakers or markets that fit, and its own `more` says how many were left out: `event_odds` reads the rest of a long
-event, and naming markets shortens a long bookmaker.
+passed back as `cursor`, goes on from the first row not shown. A single event or bookmaker too long for one reply comes in
+parts, each with the next of its bookmakers or markets and a `part` such as `1 of 3`. Naming the bookmakers and markets
+you want keeps an event whole.
 
 Errors come back as tool errors with the API's error `code` and, where the API sends them, the values it accepts:
 ask for an unknown bookmaker and the error lists the keys it accepts.
@@ -223,7 +226,8 @@ ask for an unknown bookmaker and the error lists the keys it accepts.
 The server reads the key only from `ODDSRELAY_KEY` and sends it only to `https://api.oddsrelay.io`, in the
 `Authorization` header. It never puts the key in a tool reply or an error: if an error ever echoed it, it would be
 replaced with `[hidden]`. The server logs nothing. A value that starts with `$`, a setting your editor left unfilled,
-counts as no key.
+counts as no key. The API's own [privacy policy](https://oddsrelay.io/privacy) and [terms](https://oddsrelay.io/terms)
+cover what it is asked.
 
 ## What it does not do
 

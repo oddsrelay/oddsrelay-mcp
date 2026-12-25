@@ -9,7 +9,7 @@
     {
       "name": "oddsrelay",
       "source": "./",
-      "description": "Read bookmaker odds from the OddsRelay API in Claude Code: the MCP server and the Agent Skill."
+      "description": "Read bookmaker odds from the OddsRelay API in Claude Code: the MCP server and two Agent Skills."
     }
   ]
 }

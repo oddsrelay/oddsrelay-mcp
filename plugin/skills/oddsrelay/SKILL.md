@@ -69,10 +69,11 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   In each other region they are bookmakers only, from 16 November 2026 (an earlier date is 400 `date_out_of_range`).
   No starting prices. History is released a UTC day at a time, the night after the day, so today's prices come from
   the live routes.
-- History's `sports` goes by each event's `sport_key`, and one league's games sit under several. List the league's games
-  first, free, with `GET /v2/events/state?sports=<its competition key>&states=started`, `commenceTimeFrom` and
-  `commenceTimeTo` (at most 7 days apart, from 15 November 2026), ask for every `sport_key` it gives in one call and keep
-  the events whose `id` it lists. The MCP server's `history` does this by itself.
+- History's `sports` goes by each event's `sport_key`, and one league's games sit under several, beside other leagues'.
+  List the league's games first, free, with `GET /v2/events/state?sports=<its competition key>&states=started`,
+  `commenceTimeFrom` and `commenceTimeTo` (at most 7 days apart, from 15 November 2026), and take those whose
+  `competition_key` is that key: the list holds others too. Ask for every `sport_key` they have in one call and keep the
+  events whose `id` is one of theirs, or one of their `previous_ids`. The MCP server's `history` does this by itself.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,
