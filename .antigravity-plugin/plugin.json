@@ -1,0 +1,30 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "oddsrelay",
+  "displayName": "OddsRelay",
+  "version": "0.3.0",
+  "description": "Bookmaker and exchange odds while you build: look up real prices, keys and token costs from the OddsRelay odds API, and write code on it.",
+  "logo": "assets/logo-padded.png",
+  "suggestedPrompts": [
+    "Which sports and bookmakers can my OddsRelay key read, and how many tokens do I have left?",
+    "Show me every bookmaker's price on the next Premier League match, and what it cost in tokens",
+    "Write a script that follows live football odds with OddsRelay and saves every price that changes"
+  ],
+  "author": {
+    "name": "OddsRelay",
+    "url": "https://oddsrelay.io"
+  },
+  "homepage": "https://oddsrelay.io/docs",
+  "repository": "https://github.com/oddsrelay/oddsrelay-mcp",
+  "license": "MIT",
+  "keywords": [
+    "odds",
+    "odds-api",
+    "sports-odds",
+    "betting-odds",
+    "bookmakers",
+    "oddsmatcher",
+    "historical-odds",
+    "mcp"
+  ]
+}

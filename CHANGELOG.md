@@ -30,8 +30,9 @@ Past prices cost far less, a long reply can be read on at no cost, and this repo
 - A second Agent Skill, `skills/build-with-oddsrelay`: writing code on the API, with `follow-raw.mjs`, which keeps the raw
   board in memory and pays for what changed.
 - Plugins, all read from this repository: Claude Code (`.claude-plugin/`), Cursor, now named Grok Build
-  (`.cursor-plugin/`), and the open Agent Plugins format that Kiro reads (`plugin.json` and `mcp.json`). Each adds this
-  server and both Agent Skills. The README says what they run and where your key goes.
+  (`.cursor-plugin/`), Antigravity (`.antigravity-plugin/` and `mcp_config.json`), and the open Agent Plugins format that
+  Kiro reads (`plugin.json` and `mcp.json`). Each adds this server and both Agent Skills. The README says what they run
+  and where your key goes.
 - `plugin/`: the reading skill alone, for Anthropic's plugin directory.
 - The reading skill gave `totals` as a market key without saying where: it is the total on `standard` and `dutching`, and
   `over_under` on the raw board and in history.

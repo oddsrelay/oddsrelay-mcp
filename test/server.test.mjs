@@ -767,6 +767,24 @@ test("the open plugin files and Cursor's start this version from npm and take th
   assert.ok(existsSync(new URL(`../${cursor.logo}`, import.meta.url)));
 });
 
+test("Antigravity's plugin files start this version from npm, ask for the key and hold what its marketplace wants", () => {
+  const pkg = read("../package.json");
+  const plugin = read("../.antigravity-plugin/plugin.json");
+  assert.equal(plugin.version, pkg.version);
+  // Its schema refuses any other field; its marketplace wants these filled: https://antigravity.google/docs/build-plugins
+  const known = ["$schema", "name", "displayName", "description", "version", "disabled", "logo", "suggestedPrompts", "skills", "author", "homepage", "repository", "license", "keywords", "extensions"];
+  assert.deepEqual(Object.keys(plugin).filter((k) => !known.includes(k)), []);
+  for (const k of ["name", "displayName", "description", "logo", "author"]) assert.ok(plugin[k], k);
+  assert.equal(plugin.suggestedPrompts.length, 3);
+  assert.ok(existsSync(new URL(`../${plugin.logo}`, import.meta.url)));
+  const { oddsrelay, ...others } = read("../mcp_config.json").mcpServers;
+  assert.deepEqual(others, {});
+  assert.deepEqual([oddsrelay.command, oddsrelay.args], ["npx", ["-y", `${pkg.name}@${pkg.version}`]]);
+  assert.deepEqual(oddsrelay.env, { ODDSRELAY_KEY: "${ODDSRELAY_KEY}" });
+  // It fills ${NAME} only when the server declares it.
+  assert.deepEqual(oddsrelay.variables.map((v) => v.name), ["ODDSRELAY_KEY"]);
+});
+
 test("every skill's name is its folder's, and every file it links is there", () => {
   const root = new URL("../skills/", import.meta.url);
   const names = readdirSync(root);

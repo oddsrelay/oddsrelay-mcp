@@ -21,8 +21,8 @@ other people runs on Enterprise; a business can try the data on Free first.
 ## Set up
 
 You need an OddsRelay API key (Get a key, above). The server reads the key from `ODDSRELAY_KEY`. The Claude Code
-plugin, the bundle and the Gemini CLI extension ask you for it and set it; the other routes read it from your MCP
-client's settings or from your own environment. Every route but the bundle needs Node 18 or later.
+and Antigravity plugins, the bundle and the Gemini CLI extension ask you for it and set it; the other routes read it from
+your MCP client's settings or from your own environment. Every route but the bundle needs Node 18 or later.
 
 ### Claude Code (plugin)
 
@@ -100,6 +100,16 @@ Powers, Add Custom Power, Import power from a repository URL (Import power from 
 `https://github.com/oddsrelay/oddsrelay-mcp`. The power adds the server and both Agent Skills. It reads the key from your
 environment variable `ODDSRELAY_KEY`: Kiro asks you to approve that variable the first time.
 
+### Antigravity
+
+```sh
+agy plugin install https://github.com/oddsrelay/oddsrelay-mcp
+```
+
+The plugin adds the server and both Agent Skills. It stays off until it has your key: open `/plugin` in the command line
+tool, or Plugins, Installed in the app, turn it on and paste the key when it asks. It runs `npx -y oddsrelay-mcp@0.3.0`,
+which calls only `https://api.oddsrelay.io`. It has no hooks and runs nothing else.
+
 ### Other editors
 
 `plugin.json`, `mcp.json` and `skills/` at the root of this repository follow the open
@@ -135,7 +145,7 @@ For a region outside the UK & Ireland, ask for raw prices:
 The assistant finds the region code with `regions`, then calls `raw_odds`, priced first in the same way. And for
 historical odds:
 
-> Using OddsRelay, show yesterday's closing prices for soccer in the US region, first five events.
+> Using OddsRelay, show the closing prices of three days ago for soccer in the US region, first five events.
 
 That calls `history`. And when you are building something of your own:
 

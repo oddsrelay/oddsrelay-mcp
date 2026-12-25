@@ -403,7 +403,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         "raw_odds. Spends tokens: priced first, and refused when it would cost more than max_tokens. Paged: each " +
         "page holds up to 250 events of a snapshot or 50 of a closing day at one price, whatever you name and " +
         "whatever limit is, and going on inside a page already read costs nothing: pass next_cursor back as cursor " +
-        "within five minutes.",
+        "within five minutes. A game can come twice, under an id it had before and under the one it has now.",
       inputSchema: {
         kind: z.enum(["snapshot", "closing"]).describe("snapshot: the board at one time. closing: one day's opening and closing prices"),
         date: z.string().describe("snapshot: a time, ISO 8601, such as 2026-11-16T12:00:00Z. closing: a UTC day, YYYY-MM-DD"),

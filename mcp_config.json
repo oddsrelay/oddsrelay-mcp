@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "oddsrelay": {
+      "command": "npx",
+      "args": ["-y", "oddsrelay-mcp@0.3.0"],
+      "env": { "ODDSRELAY_KEY": "${ODDSRELAY_KEY}" },
+      "variables": [
+        {
+          "name": "ODDSRELAY_KEY",
+          "title": "OddsRelay API key",
+          "description": "Your key, from the dashboard at app.oddsrelay.io. It goes only to api.oddsrelay.io.",
+          "link": "https://app.oddsrelay.io"
+        }
+      ]
+    }
+  }
+}
