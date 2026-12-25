@@ -56,7 +56,9 @@ if ids:
         print(event["home_team"], "v", event["away_team"], len(event["bookmakers"]))
 ```
 
-Keep the check on the list. The API reads an empty `eventIds` as no filter, so that call would ask for every event.
+Keep the check on the list. With no ids there is nothing to ask for, and the clients throw on an empty list. Sent empty to
+the API, a list filter never means everything: `eventIds` and `leagues` then match no event, and `sports` and `bookmakers`
+are refused. To mean every value, leave the filter out.
 
 Without a client, send `Authorization: Bearer <key>` and `Accept-Encoding: gzip`: the large boards refuse a call that
 turns gzip down, as Python's `urllib` does unless told otherwise.
@@ -157,8 +159,14 @@ key would be exposed or the bill would grow with visitors. Name the sports, mark
   `close_price` is null the price was first seen after the start, so its `open_price` is an in-play one: leave it out. A
   price taken down before the start still has a `close_price`: compare `last_seen` with `commence_time`. An exchange's
   `_lay` market has its prices in `open_lay_price` and `close_lay_price`, and null in the other two.
-- A key nothing matches is not refused: the reply is empty. A busy day can take a minute or more to answer, and the Python
-  client gives up after 30 seconds: `OddsRelay(timeout=180)`.
+- A match can be listed twice on one closing day, once for each stay on the board: one `id`, and a `commence_time` and prices
+  for each. Most are tennis, listed first with a provisional start. So never key rows on `id` alone: add the earliest
+  `first_seen` of the outcomes, as two stays can have the same start. For one row a match, keep the later stay that has a
+  `close_price`, not the first you read.
+- An unknown sport or bookmaker is refused. A league's key or a market that nothing matches is not: the reply is empty and
+  costs nothing.
+- A call your program gives up on is still charged, so let it finish: `OddsRelay(timeout=120)` in Python. The slowest is a
+  whole day of one busy event's price changes: ask for the hours you need.
 
 ## When a call is refused
 

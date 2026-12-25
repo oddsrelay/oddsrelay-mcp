@@ -4,6 +4,11 @@
 
 - The plugin files for Cursor, Kiro and Antigravity start the newest server, `oddsrelay-mcp@latest`. With a version named,
   the server did not start where an editor runs it in the plugin's own folder.
+- Both skills say what the API does with an empty list since 25 December 2026: it matches nothing or is refused, and is no
+  longer read as every event. The check on the list stays.
+- `history` and both skills say that a closing day can list a match twice, once for each stay on the board, and which of
+  the two to give.
+- The builder's skill says that past prices refuse an unknown sport, and that a call a program gives up on is still charged.
 
 ## 0.3.0 (2026-12-25)
 

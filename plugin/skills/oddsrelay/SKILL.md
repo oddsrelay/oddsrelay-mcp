@@ -42,10 +42,11 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
 - Market names differ from board to board: the total is `over_under` on the raw board and in history, `totals` on
   `standard` and `dutching`. `GET /v2/coverage` lists each board's. A name from another board can come back empty.
 - For one competition, one day, what is in play or a few events, list them with `GET /v2/events` and ask the raw board
-  for `eventIds` (up to 50, with `inPlay=include`; an empty list is read as every event). A competition's key in `sports`,
-  `commenceTimeFrom` with `commenceTimeTo`, and `inPlay=only` cut the reply but cost as much as the whole sport. One event
-  is usually cheaper by its id too once you name its markets, because `/v2/odds/event/{id}` charges for all of them. A
-  list of winners, such as a golf tournament's, may not be: quote both.
+  for `eventIds` (up to 50, with `inPlay=include`). Look first that the list has ids in it: an empty one matches no event.
+  A competition's key in `sports`, `commenceTimeFrom` with `commenceTimeTo`, and `inPlay=only` cut the reply but cost as
+  much as the whole sport. One event is usually cheaper by its id too once you name its markets, because
+  `/v2/odds/event/{id}` charges for all of them. A list of winners, such as a golf tournament's, may not be: quote both.
+- A list filter sent empty never means everything: it matches nothing or is refused. To mean every value, leave it out.
 - The raw board is paged: follow `meta.next_cursor` (pass it back as `cursor`) until it is absent. A cursor expires
   soon after it is issued (the OpenAPI file gives how soon), so page straight through.
 
@@ -80,6 +81,8 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   most, with `states=scheduled,started,gone,merged`, then once with `states=scheduled` and no times for the games still
   to come. The MCP server's `history` does this by itself, and where the list shows what may be a second key, names it.
   Ask it for that one too only if a game is still missing, as each call is charged.
+- A closing day can list a match twice, once for each stay on the board: one `id`, and a `commence_time` and prices for
+  each. Give the later stay that has a `close_price`, not the first in the list.
 - Bulk files: an account whose scope narrows history, or whose plan names a bookmaker list, is 403
   `files_need_whole_scope`. Only so many downloads run at once, per account and in all: one more is 429
   `too_many_downloads`, so retry after its `Retry-After` seconds. A download is charged in full before its first byte,

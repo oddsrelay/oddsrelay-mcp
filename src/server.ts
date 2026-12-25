@@ -478,7 +478,9 @@ export function createServer(options: ServerOptions = {}): McpServer {
         "events of a snapshot or 50 of a closing day at one price, whatever limit is, and going on inside a page " +
         "already bought costs nothing: pass next_cursor back as cursor. " +
         "next_page is the cursor to the page after it, and dies in five minutes: pass it before reading a long page to " +
-        "its end. A game can come twice, under an id it had before and under the one it has now.",
+        "its end. A game can come twice: under an id it had before and under the one it has now, or on a closing day " +
+        "under one id, with a commence_time and prices for each stay on the board. Of two stays, the later one with a " +
+        "close_price is the one to give.",
       inputSchema: {
         kind: z.enum(["snapshot", "closing"]).describe("snapshot: the board at one time. closing: one day's opening and closing prices"),
         date: z.string().describe("snapshot: a time, ISO 8601, such as 2026-11-16T12:00:00Z. closing: a UTC day, YYYY-MM-DD"),

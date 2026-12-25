@@ -16,7 +16,7 @@ import { OddsRelay } from "oddsrelay";
 
 /** Each walk uses a client of its own: a kept one remembers ETags, and can be answered 304 with no data. */
 export async function walk(filters, last, client = new OddsRelay()) {
-  if (filters.eventIds?.length === 0) throw new RangeError("eventIds is empty: the API would read that as every event");
+  if (filters.eventIds?.length === 0) throw new RangeError("eventIds is empty: name at least one id, or leave it out to follow every event");
   if (filters.requireBookmakers || filters.dateFormat === "unix") {
     throw new RangeError("with requireBookmakers or dateFormat unix a follow-up would miss things: leave them out");
   }
