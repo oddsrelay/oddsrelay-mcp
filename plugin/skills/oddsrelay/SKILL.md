@@ -40,7 +40,8 @@ is documented at https://oddsrelay.io/docs and described by its OpenAPI file, ht
   the raw board, `standard` and `dutching`, naming bookmakers and markets costs a fraction of the whole board; the other
   matched boards cost the same whatever you name.
 - Market names differ from board to board: the total is `over_under` on the raw board and in history, `totals` on
-  `standard` and `dutching`. `GET /v2/coverage` lists each board's. A name from another board can come back empty.
+  `standard` and `dutching`. `GET /v2/coverage`, asked with no key, lists each board's. A name from another board can
+  come back empty.
 - For one competition, one day, what is in play or a few events, list them with `GET /v2/events` and ask the raw board
   for `eventIds` (up to 50, with `inPlay=include`). Look first that the list has ids in it: an empty one matches no event.
   A competition's key in `sports`, `commenceTimeFrom` with `commenceTimeTo`, and `inPlay=only` cut the reply but cost as

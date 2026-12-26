@@ -122,7 +122,8 @@ at most 40 bookmakers and 20 markets.
 - Football is `soccer`. `sports` takes a sport or a competition's key from `/v2/sports`; past prices work otherwise (below).
 - On raw and in past prices the moneyline is `h2h`, the spread `handicap`, the total `over_under`, and player props the
   keys that start `player_`. The matched boards have names of their own: on `standard` and `dutching` the total is
-  `totals`. `/v2/coverage` lists each board's. A name from another board can come back empty instead of refused.
+  `totals`. `/v2/coverage`, asked with no key, lists each board's. A name from another board can come back empty instead
+  of refused.
 - Prices are decimal; raw also takes `oddsFormat=american`.
 
 ## How old a price is
