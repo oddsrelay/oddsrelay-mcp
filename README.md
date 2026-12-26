@@ -41,7 +41,7 @@ On older Claude Code, add the marketplace first with `/plugin marketplace add od
 
 The plugin adds the server and the Agent Skills below. When you enable it, Claude Code asks for one setting, your API
 key. The setting is marked sensitive, so Claude Code masks it, keeps it with its own credentials (the Keychain on a Mac,
-`~/.claude/.credentials.json` elsewhere) and passes it to the server as `ODDSRELAY_KEY`. What the plugin runs: `npx -y oddsrelay-mcp@0.3.0`,
+`~/.claude/.credentials.json` elsewhere) and passes it to the server as `ODDSRELAY_KEY`. What the plugin runs: `npx -y oddsrelay-mcp@0.3.1`,
 which downloads this server from npm and starts it on your machine. The server sends your key and your requests only to
 `https://api.oddsrelay.io`. The plugin has no hooks and runs nothing else.
 

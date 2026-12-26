@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-26)
+
+Your assistant is told to name the markets it wants, which usually costs less. The plugins for Cursor, Kiro and
+Antigravity start the server from any folder.
 
 - The plugin files for Cursor, Kiro and Antigravity start the newest server, `oddsrelay-mcp@latest`. With a version named,
   the server did not start where an editor runs it in the plugin's own folder.

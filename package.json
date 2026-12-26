@@ -1,6 +1,6 @@
 {
   "name": "oddsrelay-mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "mcpName": "io.github.oddsrelay/oddsrelay-mcp",
   "description": "Sports betting odds API: bookmakers and exchanges, pre-match, in-play and historical. Read-only.",
   "keywords": [

@@ -1,7 +1,7 @@
 {
   "name": "oddsrelay",
   "displayName": "OddsRelay",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Read sports betting odds from the OddsRelay API: each bookmaker's own prices for the UK & Ireland and every other region OddsRelay serves, the UK & Ireland matched boards and historical odds. Read-only, and every call that spends tokens is priced first and capped.",
   "author": {
     "name": "OddsRelay",
@@ -40,7 +40,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "oddsrelay-mcp@0.3.0"
+        "oddsrelay-mcp@0.3.1"
       ],
       "env": {
         "ODDSRELAY_KEY": "${user_config.api_key}"

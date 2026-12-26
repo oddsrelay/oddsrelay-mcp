@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "oddsrelay",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Sports betting odds from bookmakers and exchanges while you build: look up real prices, keys and token costs from the OddsRelay odds API, and teach your agent to write code on it. Read-only. Needs an OddsRelay API key; every call that spends tokens is priced first and capped.",
   "author": {
     "name": "OddsRelay",

@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "oddsrelay",
   "displayName": "OddsRelay",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Sports betting odds from bookmakers and exchanges while you build: look up real prices, keys and token costs from the OddsRelay odds API, and write code on it.",
   "logo": "assets/logo-padded.png",
   "suggestedPrompts": [
