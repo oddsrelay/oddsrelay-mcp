@@ -9,6 +9,8 @@
 - `history` and both skills say that a closing day can list a match twice, once for each stay on the board, and which of
   the two to give. They say it too of a match whose start moved to the next day, as it can be on both days.
 - The builder's skill says that past prices refuse an unknown sport, and that a call a program gives up on is still charged.
+- `odds` and `raw_odds` say that leaving `markets` out costs far more, and a refusal over `max_tokens` asks for the markets
+  by name. The builder's skill says it too, and that a `format=bare` reply is the list of events itself.
 
 ## 0.3.0 (2026-12-25)
 

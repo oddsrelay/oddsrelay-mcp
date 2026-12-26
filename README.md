@@ -141,7 +141,7 @@ Ask your assistant:
 
 That calls `coverage`, which costs no tokens. Then:
 
-> Show the OddsRelay standard board for soccer at Ladbrokes and William Hill, first five events.
+> Show the OddsRelay standard board for soccer at Ladbrokes and William Hill, match odds only, first five events.
 
 The assistant finds the bookmaker keys with `bookmakers`, then calls `odds`, which is priced before it runs.
 
@@ -217,11 +217,12 @@ API what the call would cost (a quote, which spends nothing). If it would cost m
 makes no call, spends nothing and tells the assistant the price, so the assistant can narrow the filters or ask you
 before it tries again with a higher `max_tokens`.
 
-Each call takes one sport or the events you name, so it stays narrow. Naming markets and bookmakers usually brings the
-price of `raw_odds`, `event_odds` and the `standard` and `dutching` boards down; the other matched boards cost the same
-whatever you name. Showing fewer rows does not, except on `raw_odds`, whose page is `limit` events long. One competition,
-one day or what is in play costs least on `raw_odds` by the `ids` of its events, which `events` lists at no cost: asked
-for by a competition's key, a time window or `in_play`, each costs as much as the whole sport.
+Each call takes one sport or the events you name, so it stays narrow. On `raw_odds`, `event_odds` and the `standard` and
+`dutching` boards a call that names no market pays for every market, and naming markets and bookmakers usually brings the
+price down. The other matched boards cost the same whatever you name. Showing fewer rows does not lower a price, except
+on `raw_odds`, whose page is `limit` events long. One competition, one day or what is in play costs least on `raw_odds`
+by the `ids` of its events, which `events` lists at no cost: asked for by a competition's key, a time window or
+`in_play`, each costs as much as the whole sport.
 `history` always asks for the largest page the API has, because a page of past prices costs the same whatever it holds.
 
 What a call paid for and could not show in one reply is kept in memory for five minutes, so going on with `next_cursor`

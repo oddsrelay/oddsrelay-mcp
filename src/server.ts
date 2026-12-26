@@ -46,9 +46,9 @@ const NOTHING =
 
 /** What brings each tool's price down, for a call refused over max_tokens. */
 const CHEAPER = {
-  odds: "On standard and dutching, name fewer bookmakers or markets; the other boards cost the same whatever you name.",
-  raw_odds: "Pass the ids of the events you want instead of a sport, or name fewer bookmakers and markets.",
-  event_odds: "Name fewer markets or bookmakers.",
+  odds: "On standard and dutching, name the markets you want, or fewer bookmakers; the other boards cost the same whatever you name.",
+  raw_odds: "Pass the ids of the events you want instead of a sport, and name the markets and bookmakers you want.",
+  event_odds: "Name the markets you want, or fewer bookmakers.",
   history: "A page costs the same whatever you name: narrower filters shorten the reply, not the price.",
 };
 
@@ -385,7 +385,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         sport: key.describe("Which sport: soccer, or a competition key from the sports tool such as soccer_english_premier_league"),
         bookmakers: keys(40).describe("Bookmaker keys from the bookmakers tool"),
         exchanges: keys(4).optional().describe("Exchange keys; left out, every exchange on the board"),
-        markets: keys(20).optional().describe("Market keys such as h2h, or totals; coverage lists each board's own. Left out, every market"),
+        markets: keys(20).optional().describe("Market keys such as h2h, or totals; coverage lists each board's own. Left out, every market, which costs far more on standard and dutching"),
         commence_from: time.describe("Earliest start time, ISO 8601"),
         commence_to: latest,
         region,
@@ -431,7 +431,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
         ids: keys(50).optional().describe("Event ids from the events tool, instead of sport"),
         region: regionList,
         bookmakers: keys(40).optional().describe("Only these bookmaker or exchange keys, from the bookmakers tool for the region"),
-        markets: keys(20).optional().describe("Only these market keys, such as h2h or over_under; coverage lists product raw's keys"),
+        markets: keys(20).optional().describe("Only these market keys, such as h2h or over_under; coverage lists product raw's keys. Left out, every market, which costs far more"),
         in_play: inPlay,
         commence_from: time.describe("Earliest start time, ISO 8601"),
         commence_to: latest,

@@ -80,10 +80,12 @@ turns gzip down, as Python's `urllib` does unless told otherwise.
 
 One process reads the API and writes to your store; every user reads the store. Never call the API from a page view: the
 key would be exposed or the bill would grow with visitors. Name the sports, markets and bookmakers you use: on raw,
-`standard` and `dutching` that makes the call cheaper. One call names at most 40 bookmakers and 20 markets.
+`standard` and `dutching` that makes the call cheaper, and one that names no market pays for every market. One call names
+at most 40 bookmakers and 20 markets.
 
-- **Matched boards** come whole in one reply. Poll with `format=bare`: its ETag moves only when your events do, and an
-  unchanged board is a free 304 (`res.notModified`, or `res.not_modified` in Python), so keep the last one.
+- **Matched boards** come whole in one reply. Poll with `format=bare`: the reply is the list of events itself (`res.data`,
+  not `res.data.data`), its ETag moves only when your events do, and an unchanged board is a free 304 (`res.notModified`,
+  or `res.not_modified` in Python), so keep the last one. Without `format=bare` you pay for every call.
 - **Raw** is paged, 250 events at most. Copy [`assets/follow-raw.mjs`](assets/follow-raw.mjs), or port it as it stands:
   one full walk, then walks with `updatedSince`, which cost a tenth to a fifth of it. An event in such a reply carries
   only the bookmakers that changed, and `meta.removed` says what has left. More than 120 seconds back, a follow-up costs
